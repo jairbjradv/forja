@@ -1,0 +1,14 @@
+# Texto sempre com LF no repositório e na cópia de trabalho.
+# (O LICENSE original já usa LF, então continua idêntico ao texto oficial da AGPL.)
+* text=auto eol=lf
+
+# Binários: nunca converter fim de linha nem tentar diff textual.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary

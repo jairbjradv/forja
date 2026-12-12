@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Forja</title>
+  <rect width="512" height="512" rx="104" fill="#14161b"/>
+  <path fill="#f97316" d="M160 112h208v64H232v56h112v64H232v104h-72z"/>
+  <path fill="#fbbf24" d="M340 330l28 28-28 28-28-28z"/>
+</svg>

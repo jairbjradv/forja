@@ -1,0 +1,146 @@
+:root {
+  --cor-fundo: #14161b;
+  --cor-superficie: #1f232b;
+  --cor-texto: #f3f4f6;
+  --cor-texto-suave: #b8bec9;
+  --cor-destaque: #f97316;
+  --cor-destaque-texto: #111111;
+  --cor-foco: #fbbf24;
+
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
+  color: var(--cor-texto);
+  background-color: var(--cor-fundo);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+}
+
+/* Texto mostrado quando o app é aberto dentro de um iframe (ver src/main.tsx). */
+.bloqueio-moldura {
+  margin: 0;
+  padding: 1.5rem;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  /* viewport-fit=cover + barra translúcida no iOS: respeitar as áreas seguras. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+.conteudo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem 1.5rem;
+  max-width: 40rem;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.titulo {
+  margin: 0;
+  font-size: clamp(2.5rem, 12vw, 4rem);
+  line-height: 1.1;
+  color: var(--cor-destaque);
+}
+
+.lema {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--cor-texto);
+}
+
+.aviso {
+  margin: 1rem 0 0;
+  color: var(--cor-texto-suave);
+}
+
+.rodape {
+  padding: 1rem 1.5rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+a {
+  color: var(--cor-destaque);
+}
+
+a:focus-visible,
+.botao:focus-visible {
+  outline: 3px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+
+.aviso-atualizacao {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  max-width: 28rem;
+  margin-inline: auto;
+}
+
+.aviso-atualizacao[data-visivel='true'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  background-color: var(--cor-superficie);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+}
+
+.aviso-atualizacao__texto {
+  margin: 0;
+}
+
+.aviso-atualizacao__acoes {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.botao {
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--cor-texto-suave);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: var(--cor-texto);
+  background: transparent;
+  cursor: pointer;
+}
+
+.botao--primario {
+  border-color: var(--cor-destaque);
+  color: var(--cor-destaque-texto);
+  background-color: var(--cor-destaque);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

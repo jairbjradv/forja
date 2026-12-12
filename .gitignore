@@ -1,0 +1,31 @@
+# Dependências e saídas de build/teste
+node_modules/
+dist/
+dev-dist/
+coverage/
+*.tsbuildinfo
+
+# Variáveis de ambiente e arquivos locais
+.env
+.env.*
+*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Sistema operacional e editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+
+# Segurança: backups exportados pelo app (dados pessoais), só na raiz,
+# para não esconder fixtures de teste como src/backup/*.json
+/*backup*.json
+/forja-*.json
