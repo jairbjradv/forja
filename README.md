@@ -3,7 +3,7 @@
 Forja é um app pessoal (PWA) para registrar treinos de academia no celular, iPhone ou Android.
 Está **em construção**: esta versão é só a fundação técnica.
 
-Endereço: <https://jairbjradv.github.io/forja/> (ainda não publicado — em breve)
+Endereço: <https://jairbjradv.github.io/forja/>
 
 ## Privacidade
 
