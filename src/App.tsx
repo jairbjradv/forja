@@ -1,3 +1,4 @@
+import { SecaoBackup } from './backup/SecaoBackup';
 import { AvisoAtualizacao } from './pwa/AvisoAtualizacao';
 
 const URL_CODIGO_FONTE = 'https://github.com/jairbjradv/forja';
@@ -12,6 +13,7 @@ export function App() {
           App em construção. Por enquanto esta é só a fundação: o registro de treinos chega nas
           próximas versões.
         </p>
+        <SecaoBackup />
       </main>
       <AvisoAtualizacao />
       <footer className="rodape">

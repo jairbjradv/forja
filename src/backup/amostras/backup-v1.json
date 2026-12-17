@@ -1,0 +1,166 @@
+{
+  "formato": "forja-backup",
+  "versao": 1,
+  "exportado_em": "2026-12-12T11:00:00.000Z",
+  "tabelas": {
+    "exercicio": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "catalogo_id": null,
+        "nome": "Supino reto",
+        "equipamento": "barra",
+        "estabilidade": "media",
+        "incremento_kg": 2.5,
+        "musculos_principais": [
+          "peito"
+        ],
+        "musculos_secundarios": [
+          "triceps",
+          "ombros"
+        ]
+      }
+    ],
+    "musculo_prioridade": [
+      {
+        "id": "00000000-0000-8000-8000-100000000001",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "musculo": "peito",
+        "nivel": "foco",
+        "meta_semanal": 10,
+        "mvr": null,
+        "teto_sessao": 6
+      }
+    ],
+    "treino": [
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "nome": "Upper A",
+        "dias_semana": [
+          1,
+          4
+        ]
+      }
+    ],
+    "treino_exercicio": [
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "treino_id": "00000000-0000-4000-8000-000000000003",
+        "exercicio_id": "00000000-0000-4000-8000-000000000001",
+        "ordem": 0,
+        "series_planejadas": 3
+      }
+    ],
+    "sessao": [
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "treino_id": "00000000-0000-4000-8000-000000000003",
+        "inicio": "2026-12-11T09:00:00.000Z",
+        "fim": "2026-12-11T10:00:00.000Z",
+        "sono": 4,
+        "energia": 3,
+        "estresse": 2,
+        "dor_articular": 1,
+        "reduzir_5": false,
+        "pulou_checkin": false,
+        "so_cansaco": null
+      }
+    ],
+    "dor_checkin": [
+      {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "sessao_id": "00000000-0000-4000-8000-000000000005",
+        "musculo": "peito",
+        "nota": 2
+      }
+    ],
+    "serie": [
+      {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "sessao_id": "00000000-0000-4000-8000-000000000005",
+        "exercicio_id": "00000000-0000-4000-8000-000000000001",
+        "tipo": "valida",
+        "peso_kg": 80,
+        "reps": 8,
+        "rir": 2,
+        "feita_em": "2026-12-11T09:10:00.000Z"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": true,
+        "sessao_id": "00000000-0000-4000-8000-000000000005",
+        "exercicio_id": "00000000-0000-4000-8000-000000000001",
+        "tipo": "aquecimento",
+        "peso_kg": 40,
+        "reps": 12,
+        "rir": null,
+        "feita_em": "2026-12-11T09:05:00.000Z"
+      }
+    ],
+    "peso_corporal": [
+      {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "data": "2026-12-10",
+        "kg": 82.5
+      }
+    ],
+    "medida": [
+      {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "data": "2026-12-10",
+        "tipo": "cintura",
+        "valor": 85
+      }
+    ],
+    "calibracao_musculo": [
+      {
+        "id": "00000000-0000-8000-8000-200000000001",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "musculo": "peito",
+        "meia_vida_h": 30,
+        "ultimo_ajuste_em": null,
+        "sinais_pendentes": []
+      }
+    ],
+    "sugestao": [
+      {
+        "id": "00000000-0000-4000-8000-000000000011",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "sessao_id": "00000000-0000-4000-8000-000000000005",
+        "musculo": "peito",
+        "tipo": "aumentar_serie",
+        "aceita": null
+      }
+    ],
+    "config": [
+      {
+        "id": "00000000-0000-4000-8000-000000000012",
+        "atualizado_em": "2026-12-01T10:00:00.000Z",
+        "excluido": false,
+        "ultimo_backup_em": null,
+        "lembrete_dias": 10,
+        "lembrete_atualizado_em": "2026-12-01T10:00:00.000Z",
+        "versao_esquema": 1
+      }
+    ]
+  }
+}

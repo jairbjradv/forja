@@ -1,0 +1,60 @@
+/**
+ * Migrações do banco no aparelho (IndexedDB).
+ *
+ * Cada migração leva o banco da versão `versao - 1` para `versao` e roda dentro
+ * do `onupgradeneeded` (transação `versionchange`). A versão do esquema é a da
+ * última migração; ela também fica gravada em `config.versao_esquema`.
+ *
+ * Regra para migrações novas: nunca alterar uma migração já publicada; sempre
+ * acrescentar outra no fim. Por isso a migração 1 lista as tabelas por extenso
+ * em vez de usar `TABELAS` (que muda quando surgir tabela nova).
+ */
+
+export interface Migracao {
+  readonly versao: number;
+  readonly descricao: string;
+  aplicar(db: IDBDatabase, tx: IDBTransaction): void;
+}
+
+export const MIGRACOES: readonly Migracao[] = [
+  {
+    versao: 1,
+    descricao: 'cria uma store por tabela, com chave id',
+    aplicar(db) {
+      for (const tabela of [
+        'exercicio',
+        'musculo_prioridade',
+        'treino',
+        'treino_exercicio',
+        'sessao',
+        'dor_checkin',
+        'serie',
+        'peso_corporal',
+        'medida',
+        'calibracao_musculo',
+        'sugestao',
+        'config',
+      ]) {
+        db.createObjectStore(tabela, { keyPath: 'id' });
+      }
+    },
+  },
+];
+
+/** Confere que as migrações vão de 1 a N sem buracos e devolve N. */
+export function versaoFinal(migracoes: readonly Migracao[]): number {
+  migracoes.forEach((migracao, i) => {
+    if (migracao.versao !== i + 1) {
+      throw new Error(`Migrações fora de ordem: esperada a versão ${String(i + 1)}`);
+    }
+  });
+  if (migracoes.length === 0) throw new Error('Nenhuma migração registrada');
+  return migracoes.length;
+}
+
+/** Migrações a aplicar para sair de `de` e chegar em `para`. */
+export function migracoesPendentes(migracoes: readonly Migracao[], de: number, para: number): readonly Migracao[] {
+  return migracoes.filter((m) => m.versao > de && m.versao <= para);
+}
+
+export const VERSAO_ESQUEMA = versaoFinal(MIGRACOES);

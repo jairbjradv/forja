@@ -1,7 +1,7 @@
 import { defineConfig, mergeConfig } from 'vitest/config';
 import viteConfig from './vite.config.ts';
 
-/** Limite exigido para as regras de treino e o backup (criados nas próximas etapas). */
+/** Limite exigido para as regras de treino, os dados e o backup. */
 const LIMITE_CRITICO = { lines: 90, functions: 90, branches: 90, statements: 90 } as const;
 
 export default mergeConfig(
@@ -9,6 +9,9 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'jsdom',
+      // Fuso fixo: datas locais (nome do backup, AAAA-MM-DD) testadas sempre igual,
+      // em qualquer máquina ou CI. São Paulo = UTC−3, sem horário de verão.
+      env: { TZ: 'America/Sao_Paulo' },
       setupFiles: ['./src/test/setup.ts'],
       include: ['src/**/*.test.{ts,tsx}'],
       restoreMocks: true,
@@ -23,6 +26,7 @@ export default mergeConfig(
           branches: 80,
           statements: 80,
           'src/regras/**': LIMITE_CRITICO,
+          'src/dados/**': LIMITE_CRITICO,
           'src/backup/**': LIMITE_CRITICO,
         },
       },
