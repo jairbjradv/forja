@@ -11,6 +11,7 @@ import { SEGUNDA, renderizar } from '../../test/ui';
 import { ProvedorDados } from '../../ui';
 import { AvisoLicencas } from './AvisoLicencas';
 import { Sobre, URL_CODIGO_FONTE } from './Sobre';
+import { versaoCurta } from './versao';
 import { TelaAjustes } from './TelaAjustes';
 
 describe('TelaAjustes', () => {
@@ -103,25 +104,29 @@ describe('TelaAjustes', () => {
 });
 
 describe('Sobre', () => {
-  it('traz versão, licença AGPL e o link do código-fonte seguro', () => {
+  it('traz autoria, ano e versão curta, e o link AGPL do código-fonte seguro', () => {
     render(<Sobre />);
-    expect(screen.getByText(new RegExp(`Versão ${version.replaceAll('.', '\\.')}`))).toBeInTheDocument();
-    expect(screen.getByText(/Licença: AGPL-3\.0-or-later/)).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: 'Código-fonte' });
+    expect(screen.getByText(`Desenvolvido por Jairbjr · © 2026 · ${versaoCurta(version)}`)).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Código aberto (AGPL)' });
     expect(link).toHaveAttribute('href', URL_CODIGO_FONTE);
     expect(URL_CODIGO_FONTE).toBe('https://github.com/jairbjradv/forja');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(link).toHaveAttribute('target', '_blank');
   });
 
-  it('os créditos AGPL e MIT vêm do NOTICE.md e abrem num <details>', async () => {
+  it('versaoCurta mostra só maior.menor', () => {
+    expect(versaoCurta('1.0.0')).toBe('v1.0');
+    expect(versaoCurta('2.13.7')).toBe('v2.13');
+  });
+
+  it('os créditos AGPL e MIT vêm do NOTICE.md e abrem pelo botão Créditos', async () => {
     const usuario = userEvent.setup();
     render(<Sobre />);
-    const resumo = screen.getByText('Créditos e licenças de terceiros');
-    const detalhes = resumo.closest('details');
-    expect(detalhes).not.toHaveAttribute('open');
-    await usuario.click(resumo);
-    expect(detalhes).toHaveAttribute('open');
+    const botao = screen.getByRole('button', { name: 'Créditos' });
+    expect(botao).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('heading', { level: 3, name: 'Origem: openGym' })).toBeNull();
+    await usuario.click(botao);
+    expect(botao).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('heading', { level: 3, name: 'Origem: openGym' })).toBeInTheDocument();
     expect(screen.getByText(/Duarte Santos/)).toBeInTheDocument();
     expect(screen.getAllByText(/MIT License/).length).toBeGreaterThanOrEqual(2);

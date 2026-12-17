@@ -1,7 +1,7 @@
 {
   "name": "forja",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Forja — cada série conta. PWA pessoal de registro de treino.",
   "license": "AGPL-3.0-or-later",
   "repository": {

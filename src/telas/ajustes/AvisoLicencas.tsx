@@ -40,20 +40,19 @@ function renderInline(texto: string): ReactNode[] {
   return saida;
 }
 
-/** Créditos e licenças de terceiros (AGPL e MIT), lidos do NOTICE.md do repositório. */
-/** `texto` só muda nos testes; o app usa o NOTICE.md. */
+/**
+ * Créditos e licenças de terceiros (AGPL e MIT), lidos do NOTICE.md do repositório.
+ * `texto` só muda nos testes; o app usa o NOTICE.md.
+ */
 export function AvisoLicencas({ texto = avisos }: { readonly texto?: string }) {
   return (
-    <details className="licencas">
-      <summary>Créditos e licenças de terceiros</summary>
-      <div className="licencas__corpo">
-        {lerBlocos(texto).map((bloco, i) => {
-          const chave = `${bloco.tipo}-${String(i)}`;
-          if (bloco.tipo === 'titulo') return <h3 key={chave}>{bloco.texto}</h3>;
-          if (bloco.tipo === 'licenca') return <pre key={chave}>{bloco.texto}</pre>;
-          return <p key={chave}>{renderInline(bloco.texto)}</p>;
-        })}
-      </div>
-    </details>
+    <div className="licencas__corpo">
+      {lerBlocos(texto).map((bloco, i) => {
+        const chave = `${bloco.tipo}-${String(i)}`;
+        if (bloco.tipo === 'titulo') return <h3 key={chave}>{bloco.texto}</h3>;
+        if (bloco.tipo === 'licenca') return <pre key={chave}>{bloco.texto}</pre>;
+        return <p key={chave}>{renderInline(bloco.texto)}</p>;
+      })}
+    </div>
   );
 }

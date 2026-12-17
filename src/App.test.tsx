@@ -70,7 +70,7 @@ describe('App', () => {
 
   it('Ajustes traz o código-fonte (AGPL) com link seguro', async () => {
     await abrir('/ajustes');
-    const link = await screen.findByRole('link', { name: 'Código-fonte' });
+    const link = await screen.findByRole('link', { name: 'Código aberto (AGPL)' });
     expect(link).toHaveAttribute('href', 'https://github.com/jairbjradv/forja');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
