@@ -321,7 +321,12 @@ export function TelaTreino({ treinoId }: { readonly treinoId: string }) {
         </p>
       )}
       {dados !== null && treino !== null && (
-        <ConteudoTreino dados={dados} treinoId={treinoId} />
+        <>
+          <ConteudoTreino dados={dados} treinoId={treinoId} />
+          <Link para={`/treino/${segmento(treinoId)}/editar`} className="botao botao--texto">
+            Editar nome e dias
+          </Link>
+        </>
       )}
     </>
   );

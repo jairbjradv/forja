@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { version } from '../../../package.json';
@@ -8,7 +8,7 @@ import { iniciarSessao } from '../../sessao/sessao';
 import { idTreinoSemente, semearTreinos } from '../../semente/treinos';
 import { bancoDeTeste } from '../../test/dados';
 import { SEGUNDA, renderizar } from '../../test/ui';
-import { ProvedorDados } from '../../ui';
+import { ProvedorDados, avisarMudanca } from '../../ui';
 import { AvisoLicencas } from './AvisoLicencas';
 import { Sobre, URL_CODIGO_FONTE } from './Sobre';
 import { versaoCurta } from './versao';
@@ -30,6 +30,28 @@ describe('TelaAjustes', () => {
     expect(dados.getByText('Séries registradas').nextSibling).toHaveTextContent('0');
     expect(dados.getByText('Último backup').nextSibling).toHaveTextContent('nunca · atrasado');
     expect(screen.getByRole('region', { name: /Backup/ })).toBeInTheDocument();
+  });
+
+  it('avisa no topo que nunca houve backup', async () => {
+    const banco = await bancoDeTeste(SEGUNDA);
+    await renderizar(<TelaAjustes />, { banco });
+    const aviso = await screen.findByRole('region', { name: 'Lembrete de backup' });
+    expect(within(aviso).getByText(/ainda não fez backup/)).toBeInTheDocument();
+  });
+
+  it('avisa quando o backup passou do prazo e o aviso some depois de um backup recente', async () => {
+    const banco = await bancoDeTeste(SEGUNDA);
+    const velho = new Date(SEGUNDA.getTime() - 15 * 86_400_000).toISOString();
+    await atualizarConfig(banco, { ultimo_backup_em: velho }, SEGUNDA);
+    await renderizar(<TelaAjustes />, { banco });
+    expect(await screen.findByText(/Faz 15 dias sem backup/)).toBeInTheDocument();
+    await atualizarConfig(banco, { ultimo_backup_em: SEGUNDA.toISOString() }, SEGUNDA);
+    act(() => {
+      avisarMudanca();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Lembrete de backup' })).not.toBeInTheDocument();
+    });
   });
 
   it('mostra a data e a idade do último backup', async () => {

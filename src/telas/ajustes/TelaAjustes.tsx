@@ -31,6 +31,21 @@ function textoUltimoBackup(dados: DadosAjustes): { texto: string; atrasado: bool
   };
 }
 
+/** Lembrete de backup (antes ficava no Início): aparece no topo dos Ajustes enquanto o backup está atrasado. */
+function AvisoBackup({ dados }: { readonly dados: DadosAjustes }) {
+  const backup = situacaoDoBackup(dados.ultimoBackupEm, dados.lembreteDias, dados.agora);
+  if (!backup.atrasado) return null;
+  const texto =
+    backup.dias === null
+      ? 'Você ainda não fez backup. Se o celular for perdido, os treinos se perdem junto.'
+      : `Faz ${String(backup.dias)} ${backup.dias === 1 ? 'dia' : 'dias'} sem backup. Se o celular for perdido, os treinos desde então se perdem junto.`;
+  return (
+    <Cartao variante="aviso" como="section" aria-label="Lembrete de backup">
+      <p className="cartao__texto">{texto}</p>
+    </Cartao>
+  );
+}
+
 function DadosDoAparelho({ dados }: { readonly dados: DadosAjustes }) {
   const idTitulo = useId();
   const ultimo = textoUltimoBackup(dados);
@@ -141,6 +156,7 @@ export function TelaAjustes() {
       <div className="pilha">
         {leitura.estado === 'carregando' && <Carregando />}
         {leitura.estado === 'erro' && <MensagemStatus erro mensagem={leitura.mensagem} />}
+        {leitura.estado === 'pronto' && <AvisoBackup dados={leitura.dados} />}
         {leitura.estado === 'pronto' && <DadosDoAparelho dados={leitura.dados} />}
         {/* `gravar` avisa as telas depois de cada ação do backup (o "último backup" atualiza). */}
         <SecaoBackup usar={gravar} />

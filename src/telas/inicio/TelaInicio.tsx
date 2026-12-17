@@ -15,7 +15,7 @@ import {
   useAgora,
   useLeitura,
 } from '../../ui';
-import { lerInicio, situacaoDoBackup, type DadosInicio, type ResumoTreino } from './dados';
+import { lerInicio, type DadosInicio, type ResumoTreino } from './dados';
 
 const formatoDia = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -50,6 +50,14 @@ function CartaoDeHoje({ dados }: { readonly dados: DadosInicio }) {
         <h2 id={idTitulo} className="cartao__titulo">
           {proximo === undefined ? 'Nenhum treino cadastrado' : 'Hoje é descanso'}
         </h2>
+        {proximo === undefined && (
+          <>
+            <p className="cartao__texto">Crie o seu primeiro treino: A, B, C, Upper, Lower, do seu jeito.</p>
+            <Link para="/treino/novo" className="botao botao--secundario botao--bloco">
+              Criar treino
+            </Link>
+          </>
+        )}
         {proximo !== undefined && (
           <>
             <p className="cartao__texto">
@@ -111,23 +119,6 @@ function CartaoDeHoje({ dados }: { readonly dados: DadosInicio }) {
   );
 }
 
-function AvisoBackup({ dados }: { readonly dados: DadosInicio }) {
-  const backup = situacaoDoBackup(dados.ultimoBackupEm, dados.lembreteDias, dados.agora);
-  if (!backup.atrasado) return null;
-  const texto =
-    backup.dias === null
-      ? 'Você ainda não fez backup. Se o celular for perdido, os treinos se perdem junto.'
-      : `Faz ${String(backup.dias)} ${backup.dias === 1 ? 'dia' : 'dias'} sem backup. Se o celular for perdido, os treinos desde então se perdem junto.`;
-  return (
-    <Cartao variante="aviso" como="section" aria-label="Lembrete de backup">
-      <p className="cartao__texto">{texto}</p>
-      <Link para="/ajustes" className="botao botao--secundario">
-        Fazer backup
-      </Link>
-    </Cartao>
-  );
-}
-
 function ListaDeTreinos({ dados }: { readonly dados: DadosInicio }) {
   const idTitulo = useId();
   return (
@@ -160,11 +151,14 @@ function ListaDeTreinos({ dados }: { readonly dados: DadosInicio }) {
           );
         })}
       </ul>
+      <Link para="/treino/novo" className="adicionar">
+        + Novo treino
+      </Link>
     </section>
   );
 }
 
-/** Início: treino de hoje, aviso de backup e a lista Meus treinos. */
+/** Início: treino de hoje e a lista Meus treinos (o aviso de backup fica nos Ajustes). */
 export function TelaInicio() {
   const agora = useAgora();
   const leitura = useLeitura('inicio', (db) => lerInicio(db, agora()));
@@ -185,7 +179,6 @@ export function TelaInicio() {
       {leitura.estado === 'pronto' && (
         <div className="pilha">
           <CartaoDeHoje dados={leitura.dados} />
-          <AvisoBackup dados={leitura.dados} />
           <ListaDeTreinos dados={leitura.dados} />
         </div>
       )}

@@ -34,7 +34,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Upper A' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toBeInTheDocument();
     expect(await listarAtivos(banco, 'treino')).toHaveLength(4);
-    expect(within(screen.getByRole('region', { name: 'Meus treinos' })).getAllByRole('link')).toHaveLength(4);
+    expect(within(screen.getByRole('region', { name: 'Meus treinos' })).getAllByRole('link')).toHaveLength(5); // 4 treinos + "+ Novo treino"
   });
 
   it('abrir de novo não duplica os treinos', async () => {

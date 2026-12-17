@@ -236,6 +236,11 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
 
       <Descanso />
 
+      {/* As séries já ficam guardadas a cada "Concluir série": terminar é só voltar à lista do treino. */}
+      <Link para={`/treino/${segmento(dados.treino.id)}`} className="botao botao--secundario botao--bloco">
+        Terminar exercício
+      </Link>
+
       <Link
         para={`/treino/${segmento(dados.treino.id)}/exercicio/${segmento(exercicio.id)}/editar`}
         className="botao botao--texto"

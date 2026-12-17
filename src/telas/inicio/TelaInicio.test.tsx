@@ -1,13 +1,12 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { atualizarConfig } from '../../dados/repositorio';
 import { finalizarSessao, iniciarSessao } from '../../sessao/sessao';
 import { idTreinoSemente, semearTreinos } from '../../semente/treinos';
 import { bancoDeTeste } from '../../test/dados';
 import { exercicioNoTreino } from '../../test/treinos';
 import { SABADO, SEGUNDA, renderizar } from '../../test/ui';
-import { ProvedorDados, avisarMudanca } from '../../ui';
+import { ProvedorDados } from '../../ui';
 import { inicioDaSemana, situacaoDoBackup } from './dados';
 import { TelaInicio } from './TelaInicio';
 
@@ -27,7 +26,7 @@ describe('TelaInicio', () => {
     expect(screen.getByText('Treino de hoje')).toBeInTheDocument();
     expect(screen.getByText('Segunda-feira, 14 de dezembro')).toBeInTheDocument();
     const lista = within(screen.getByRole('region', { name: 'Meus treinos' }));
-    expect(lista.getAllByRole('link')).toHaveLength(4);
+    expect(lista.getAllByRole('link')).toHaveLength(5); // 4 treinos + "+ Novo treino"
     expect(lista.getByRole('link', { name: /Lower B/ })).toHaveAttribute(
       'href',
       `#/treino/${encodeURIComponent(idTreinoSemente(3))}`,
@@ -112,27 +111,22 @@ describe('TelaInicio', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Nenhum treino cadastrado' })).toBeInTheDocument();
   });
 
-  it('avisa que nunca houve backup e leva aos Ajustes', async () => {
+  it('não mostra aviso de backup (ele fica nos Ajustes)', async () => {
     const banco = await bancoSemeado();
     await renderizar(<TelaInicio />, { banco });
-    const aviso = await screen.findByRole('region', { name: 'Lembrete de backup' });
-    expect(within(aviso).getByText(/ainda não fez backup/)).toBeInTheDocument();
-    expect(within(aviso).getByRole('link', { name: 'Fazer backup' })).toHaveAttribute('href', '#/ajustes');
+    await screen.findByRole('heading', { level: 2, name: 'Meus treinos' });
+    expect(screen.queryByRole('region', { name: 'Lembrete de backup' })).not.toBeInTheDocument();
   });
 
-  it('avisa quando o backup passou do prazo e some depois de um backup recente', async () => {
+  it('oferece criar treino na lista', async () => {
     const banco = await bancoSemeado();
-    const velho = new Date(SEGUNDA.getTime() - 15 * 86_400_000).toISOString();
-    await atualizarConfig(banco, { ultimo_backup_em: velho }, SEGUNDA);
     await renderizar(<TelaInicio />, { banco });
-    expect(await screen.findByText(/Faz 15 dias sem backup/)).toBeInTheDocument();
-    await atualizarConfig(banco, { ultimo_backup_em: SEGUNDA.toISOString() }, SEGUNDA);
-    act(() => {
-      avisarMudanca();
-    });
-    await waitFor(() => {
-      expect(screen.queryByRole('region', { name: 'Lembrete de backup' })).not.toBeInTheDocument();
-    });
+    expect(await screen.findByRole('link', { name: '+ Novo treino' })).toHaveAttribute('href', '#/treino/novo');
+  });
+
+  it('sem nenhum treino o cartão leva a criar o primeiro', async () => {
+    await renderizar(<TelaInicio />);
+    expect(await screen.findByRole('link', { name: 'Criar treino' })).toHaveAttribute('href', '#/treino/novo');
   });
 
   it('mostra erro legível quando o banco falha', async () => {

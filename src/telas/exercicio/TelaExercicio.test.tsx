@@ -149,6 +149,14 @@ describe('cabeçalho, referência e sessão', () => {
     expect(link).toHaveAttribute('href', `#/treino/${UPPER_A}/exercicio/${exercicio.id}/editar`);
   });
 
+  it('oferece "Terminar exercício", que volta à lista do treino', async () => {
+    const { banco, exercicio } = await bancoComExercicio();
+    await comecarTreino(banco);
+    abrir(banco, exercicio.id);
+    const link = await screen.findByRole('link', { name: 'Terminar exercício' });
+    expect(link).toHaveAttribute('href', `#/treino/${UPPER_A}`);
+  });
+
   it('não oferece "Editar exercício" quando o exercício ou o treino não existem', async () => {
     const { banco, exercicio } = await bancoComExercicio();
     await comecarTreino(banco);

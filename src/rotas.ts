@@ -8,6 +8,7 @@ import type { Rota } from './ui';
 const TelaCheckin = lazy(() => import('./telas/checkin/TelaCheckin').then((m) => ({ default: m.TelaCheckin })));
 const TelaExercicio = lazy(() => import('./telas/exercicio/TelaExercicio').then((m) => ({ default: m.TelaExercicio })));
 const TelaAdicionar = lazy(() => import('./telas/catalogo/TelaAdicionar').then((m) => ({ default: m.TelaAdicionar })));
+const TelaNovoTreino = lazy(() => import('./telas/treino/TelaNovoTreino').then((m) => ({ default: m.TelaNovoTreino })));
 const TelaNovoExercicio = lazy(() =>
   import('./telas/catalogo/TelaNovoExercicio').then((m) => ({ default: m.TelaNovoExercicio })),
 );
@@ -15,7 +16,10 @@ const TelaNovoExercicio = lazy(() =>
 /** Tabela de rotas do app (a primeira que casar vale). `abas`: mostra a barra de abas. */
 export const ROTAS: readonly Rota[] = [
   { padrao: '/', abas: true, elemento: () => createElement(TelaInicio) },
+  // `/treino/novo` vem antes de `/treino/:treinoId`: a primeira rota que casa vale.
+  { padrao: '/treino/novo', elemento: () => createElement(TelaNovoTreino) },
   { padrao: '/treino/:treinoId', abas: true, elemento: ({ treinoId = '' }) => createElement(TelaTreino, { treinoId }) },
+  { padrao: '/treino/:treinoId/editar', elemento: ({ treinoId = '' }) => createElement(TelaNovoTreino, { treinoId }) },
   { padrao: '/treino/:treinoId/checkin', elemento: ({ treinoId = '' }) => createElement(TelaCheckin, { treinoId }) },
   {
     padrao: '/treino/:treinoId/exercicio/:exercicioId',
