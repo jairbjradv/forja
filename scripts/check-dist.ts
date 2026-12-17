@@ -3,7 +3,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BASE } from '../config/base.ts';
+import { chunksDoCatalogo, estaNoPrecache, foraDoPrecache } from '../src/catalogo/precache.ts';
 import { CSP, REFERRER_POLICY } from '../src/seguranca/csp.ts';
+import { problemasDoCssDoCatalogo } from '../src/telas/catalogo/css.ts';
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url));
 const erros: string[] = [];
@@ -67,6 +69,16 @@ if (sw === undefined) {
     falha('sw.js usa cache em tempo de execução (runtimeCaching)');
   }
   const semComentarios = sw.replace(/\/\*[\s\S]*?\*\//g, '');
+  // O Workbox ignora sem erro o que passa de 2 MiB: o catálogo (busca offline) tem de estar no pré-cache.
+  const arquivosDist = readdirSync(dist, { recursive: true, encoding: 'utf8' }).map((a) => a.replaceAll('\\', '/'));
+  const chunksCatalogo = chunksDoCatalogo(arquivosDist);
+  if (chunksCatalogo.length === 0) {
+    falha('chunk do catálogo (assets/catalogo-*.js) não encontrado em dist/');
+  }
+  for (const chunk of chunksCatalogo) {
+    if (!estaNoPrecache(sw, chunk)) falha(`chunk do catálogo fora do pré-cache do sw.js: ${chunk}`);
+  }
+  for (const arquivo of foraDoPrecache(sw, arquivosDist)) falha(`arquivo de dist/ fora do pré-cache do sw.js: ${arquivo}`);
   const externa = /\bhttps?:\/\/[^\s"'`)]+/i.exec(semComentarios)?.[0];
   if (externa !== undefined) falha(`URL externa no sw.js: ${externa}`);
 }
@@ -80,9 +92,18 @@ if (manifesto.start_url !== BASE || manifesto.scope !== BASE) {
 }
 if (!/<link\s[^>]*rel\s*=\s*"manifest"[^>]*>/i.test(html)) falha('<link rel="manifest"> ausente');
 
+// 8. CSS do catálogo: classes só com o prefixo dele e sem repetir nome de outra folha (não vaza para outras telas).
+const raiz = fileURLToPath(new URL('../', import.meta.url));
+const folhas: Record<string, string> = {};
+for (const arquivo of readdirSync(`${raiz}src`, { recursive: true, encoding: 'utf8' })) {
+  const caminho = `src/${arquivo.replaceAll('\\', '/')}`;
+  if (caminho.endsWith('.css')) folhas[caminho] = readFileSync(raiz + caminho, 'utf8');
+}
+for (const problema of problemasDoCssDoCatalogo(folhas, 'src/telas/catalogo/catalogo.css')) falha(`CSS: ${problema}`);
+
 if (erros.length > 0) {
   console.error('check:dist FALHOU');
   for (const erro of erros) console.error(`- ${erro}`);
   process.exit(1);
 }
-console.log('check:dist ok: CSP, referrer, nada inline, src/href na BASE, sem .map, sw.js só local.');
+console.log('check:dist ok: CSP, referrer, nada inline, src/href na BASE, sem .map, sw.js só local, catálogo no pré-cache, CSS do catálogo sem vazar.');

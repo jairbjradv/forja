@@ -1,0 +1,57 @@
+import { listarAtivos, obter } from '../../dados/repositorio';
+import type { Exercicio, Sessao, Treino } from '../../dados/tipos';
+import { treinoDeHoje } from '../../sessao/hoje';
+import { sessaoEmAndamento } from '../../sessao/sessao';
+
+export interface ItemTreino {
+  /** Id da ligação treino × exercício (é o que "remover" exclui). */
+  readonly id: string;
+  readonly exercicio: Exercicio;
+  /** Séries válidas planejadas. */
+  readonly planejadas: number;
+  /** Séries válidas feitas na sessão em andamento (0 sem sessão). */
+  readonly feitas: number;
+}
+
+export interface DadosTreino {
+  /** null se o treino não existe (ou foi excluído). */
+  readonly treino: Treino | null;
+  readonly itens: readonly ItemTreino[];
+  readonly sessao: Sessao | null;
+  readonly ehHoje: boolean;
+}
+
+/** Um exercício está concluído quando as válidas feitas chegam às planejadas (e há plano). */
+export function concluido(item: Pick<ItemTreino, 'planejadas' | 'feitas'>): boolean {
+  return item.planejadas > 0 && item.feitas >= item.planejadas;
+}
+
+export async function lerTreino(db: IDBDatabase, treinoId: string, agora: Date): Promise<DadosTreino> {
+  const treino = await obter(db, 'treino', treinoId);
+  if (treino === undefined || treino.excluido) return { treino: null, itens: [], sessao: null, ehHoje: false };
+
+  const [ligacoes, exercicios, treinos, sessao] = await Promise.all([
+    listarAtivos(db, 'treino_exercicio'),
+    listarAtivos(db, 'exercicio'),
+    listarAtivos(db, 'treino'),
+    sessaoEmAndamento(db, treinoId, agora),
+  ]);
+  const series = sessao === null ? [] : (await listarAtivos(db, 'serie')).filter((s) => s.sessao_id === sessao.id);
+  const exercicioPorId = new Map(exercicios.map((e) => [e.id, e]));
+
+  const itens: ItemTreino[] = [];
+  const ordenadas = ligacoes
+    .filter((l) => l.treino_id === treinoId)
+    .sort((a, b) => a.ordem - b.ordem || a.id.localeCompare(b.id));
+  for (const ligacao of ordenadas) {
+    const exercicio = exercicioPorId.get(ligacao.exercicio_id);
+    if (exercicio === undefined) continue; // exercício excluído: some da lista
+    itens.push({
+      id: ligacao.id,
+      exercicio,
+      planejadas: ligacao.series_planejadas,
+      feitas: series.filter((s) => s.exercicio_id === exercicio.id && s.tipo === 'valida').length,
+    });
+  }
+  return { treino, itens, sessao, ehHoje: treinoDeHoje(treinos, agora)?.id === treinoId };
+}

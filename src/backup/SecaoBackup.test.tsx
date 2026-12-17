@@ -241,7 +241,10 @@ describe('SecaoBackup: importar', () => {
     await usuario.click(screen.getByRole('button', { name: 'Juntar' }));
     expect(await screen.findByText('Backup juntado: 12 registro(s) atualizado(s).')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Resumo do arquivo' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Backup' })).toHaveFocus();
+    // o foco chega depois da renderização (assíncrono em máquina lenta)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Backup' })).toHaveFocus();
+    });
     expect(await listarAtivos(banco, 'serie')).toHaveLength(1);
   });
 
@@ -253,7 +256,10 @@ describe('SecaoBackup: importar', () => {
     await usuario.click(await livre('Substituir tudo'));
 
     const confirmacao = await screen.findByRole('group', { name: 'Apagar os dados deste aparelho?' });
-    expect(screen.getByRole('heading', { name: 'Apagar os dados deste aparelho?' })).toHaveFocus();
+    // o foco chega depois da renderização (assíncrono em máquina lenta)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Apagar os dados deste aparelho?' })).toHaveFocus();
+    });
     expect(confirmacao).toHaveTextContent(/prepare um backup antes/);
     const linha = within(confirmacao).getByRole('row', { name: /Treinos/ });
     expect(within(linha).getAllByRole('cell').map((c) => c.textContent)).toEqual(['2', '1']);
@@ -263,7 +269,10 @@ describe('SecaoBackup: importar', () => {
     await usuario.click(within(confirmacao).getByRole('button', { name: 'Apagar e substituir' }));
     expect(await screen.findByText(/os dados deste aparelho foram substituídos/)).toBeInTheDocument();
     expect(await listarAtivos(banco, 'treino')).toEqual([await obter(banco, 'treino', id(3))]);
-    expect(screen.getByRole('heading', { name: 'Backup' })).toHaveFocus();
+    // o foco chega depois da renderização (assíncrono em máquina lenta)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Backup' })).toHaveFocus();
+    });
   });
 
   it('Voltar na confirmação não apaga nada e volta ao resumo', async () => {
@@ -274,7 +283,10 @@ describe('SecaoBackup: importar', () => {
     await usuario.click(await livre('Voltar'));
     expect(status()).toHaveTextContent('Substituição cancelada. Nada foi apagado.');
     expect(screen.getByRole('heading', { name: 'Resumo do arquivo' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Substituir tudo' })).toHaveFocus();
+    // o foco chega depois da renderização (assíncrono em máquina lenta)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Substituir tudo' })).toHaveFocus();
+    });
     expect(await listarAtivos(banco, 'treino')).toHaveLength(1);
   });
 
@@ -284,7 +296,10 @@ describe('SecaoBackup: importar', () => {
     await usuario.click(await livre('Cancelar'));
     expect(status()).toHaveTextContent('Importação cancelada.');
     expect(screen.queryByRole('button', { name: 'Juntar' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Backup' })).toHaveFocus();
+    // o foco chega depois da renderização (assíncrono em máquina lenta)
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Backup' })).toHaveFocus();
+    });
     expect(usar).not.toHaveBeenCalled();
     expect(await listarAtivos(banco, 'treino')).toEqual([]);
   });

@@ -5,7 +5,7 @@ import { BASE } from './config/base.ts';
 import { CSP, REFERRER_POLICY } from './src/seguranca/csp.ts';
 
 /** Mesmas cores do ícone (public/favicon.svg) e do CSS. */
-const COR_FUNDO = '#14161b';
+const COR_FUNDO = '#f4f5f7';
 
 /**
  * Injeta a CSP e a política de referrer logo após o <meta charset>, apenas no

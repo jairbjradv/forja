@@ -1,0 +1,77 @@
+/**
+ * Semente da primeira abertura: os 4 treinos Upper/Lower, vazios (sem
+ * exercícios; a pessoa adiciona pelo catálogo).
+ *
+ * - Idempotente e só uma vez na vida do aparelho: tudo numa transação só, e o
+ *   marcador `semeado` (em `estado_local`, que o backup não apaga) registra que a
+ *   semente já rodou. Sem marcador, só semeia se a store de treinos estiver
+ *   inteiramente vazia (nem excluídos). Assim, quem excluiu os treinos ou fez
+ *   "Substituir tudo" com um backup sem treinos NÃO os vê ressuscitar. Duas abas
+ *   abrindo juntas não duplicam (transação readwrite nas duas stores).
+ * - Os ids são FIXOS (como os dos registros por músculo): dois aparelhos que
+ *   semeiam geram os mesmos treinos e o "Juntar" do backup os casa em vez de
+ *   duplicar "Upper A".
+ */
+import { aguardar, concluir } from '../dados/banco';
+import { CHAVE_SEMEADO, STORE_ESTADO_LOCAL } from '../dados/estadoLocal';
+import { criarContexto, validarRegistro } from '../dados/esquema';
+import type { DiaSemana } from '../dados/tipos';
+
+interface TreinoSemente {
+  readonly nome: string;
+  readonly dias_semana: readonly DiaSemana[];
+}
+
+/** Segunda Upper A, terça Lower A, quinta Upper B, sexta Lower B. */
+export const TREINOS_SEMENTE: readonly TreinoSemente[] = [
+  { nome: 'Upper A', dias_semana: [1] },
+  { nome: 'Lower A', dias_semana: [2] },
+  { nome: 'Upper B', dias_semana: [4] },
+  { nome: 'Lower B', dias_semana: [5] },
+];
+
+/** Id fixo do treino da semente na posição `indice` (0 a 3). */
+export function idTreinoSemente(indice: number): string {
+  return `00000000-0000-8000-8000-3${String(indice + 1).padStart(11, '0')}`;
+}
+
+/**
+ * Cria os 4 treinos na primeira abertura. Devolve true se criou.
+ * Se já havia qualquer treino (mesmo excluído), só registra o marcador e não cria nada.
+ */
+export async function semearTreinos(db: IDBDatabase, agora: Date = new Date()): Promise<boolean> {
+  const tx = db.transaction(['treino', STORE_ESTADO_LOCAL], 'readwrite');
+  const fim = concluir(tx);
+  try {
+    const treinos = tx.objectStore('treino');
+    const estado = tx.objectStore(STORE_ESTADO_LOCAL);
+    if ((await aguardar(estado.get(CHAVE_SEMEADO))) !== undefined) {
+      await fim;
+      return false;
+    }
+    const vazia = (await aguardar(treinos.count())) === 0;
+    if (vazia) {
+      const contexto = criarContexto(agora);
+      for (const [indice, treino] of TREINOS_SEMENTE.entries()) {
+        const registro = validarRegistro(
+          'treino',
+          { id: idTreinoSemente(indice), atualizado_em: agora.toISOString(), excluido: false, ...treino },
+          'treino',
+          contexto,
+        );
+        treinos.put(registro);
+      }
+    }
+    estado.put({ chave: CHAVE_SEMEADO, valor: true });
+    await fim;
+    return vazia;
+  } catch (erro) {
+    try {
+      tx.abort();
+    } catch {
+      // A transação já tinha terminado.
+    }
+    await fim.catch(() => undefined);
+    throw erro;
+  }
+}

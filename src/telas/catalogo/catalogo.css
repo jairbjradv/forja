@@ -1,0 +1,240 @@
+/* Adicionar exercício e formulário de exercício. Tokens (--cor-*) vêm de src/estilos.css. */
+
+.catalogo-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.catalogo-campo__rotulo {
+  font-weight: 700;
+}
+
+.catalogo-campo__entrada {
+  width: 100%;
+  min-height: var(--alvo-minimo);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--cor-texto-suave);
+  border-radius: 0.75rem;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--cor-texto);
+  background-color: var(--cor-superficie);
+}
+
+.catalogo-campo__entrada--curta {
+  max-width: 10rem;
+}
+
+.catalogo-campo__entrada[aria-invalid='true'] {
+  border-color: var(--cor-perigo);
+  border-width: 2px;
+}
+
+.catalogo-campo__ajuda {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+.catalogo-campo__erro {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--cor-perigo);
+}
+
+.catalogo-campo__erro::before {
+  content: 'Erro: ';
+}
+
+/* Formulário */
+.catalogo-formulario {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.catalogo-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.catalogo-grupo + .catalogo-grupo {
+  margin-top: 1rem;
+}
+
+.catalogo-grupo > legend {
+  padding: 0;
+}
+
+.catalogo-opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.catalogo-opcao {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--alvo-minimo);
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: 999px;
+  background-color: var(--cor-superficie-2);
+  cursor: pointer;
+}
+
+.catalogo-opcao input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--cor-destaque);
+}
+
+.catalogo-opcao:has(input:checked) {
+  border-color: var(--cor-destaque);
+  font-weight: 600;
+}
+
+.catalogo-opcao:has(input:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.catalogo-opcao:has(input:focus-visible) {
+  outline: 3px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+
+.catalogo-treinos-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalogo-treinos-lista__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.catalogo-treinos-lista__item .catalogo-opcao {
+  align-self: flex-start;
+}
+
+.catalogo-formulario__acoes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Busca */
+.catalogo-busca {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.catalogo-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.catalogo-filtro {
+  min-height: var(--alvo-minimo);
+  padding: 0.25rem 1rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--cor-texto);
+  background-color: var(--cor-superficie);
+  cursor: pointer;
+}
+
+.catalogo-filtro[aria-pressed='true'] {
+  border-color: var(--cor-escuro);
+  color: #ffffff;
+  background-color: var(--cor-escuro);
+}
+
+.catalogo-resultado {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 64px;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  font: inherit;
+  text-align: start;
+  color: var(--cor-texto);
+  background-color: var(--cor-superficie);
+  cursor: pointer;
+}
+
+.catalogo-resultado__nome {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.catalogo-resultado__detalhe {
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+.catalogo-criar-novo {
+  display: flex;
+  flex-direction: column;
+  min-height: var(--alvo-minimo);
+  padding: 0.75rem 1rem;
+  border: 2px dashed var(--cor-destaque);
+  border-radius: var(--raio);
+  text-decoration: none;
+}
+
+.catalogo-criar-novo__titulo {
+  font-weight: 700;
+}
+
+.catalogo-criar-novo__detalhe {
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+/* Confirmação da escolha */
+.catalogo-painel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.catalogo-painel__titulo {
+  margin: 0;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.catalogo-painel__detalhe {
+  margin: 0;
+  color: var(--cor-texto-suave);
+}
+
+.catalogo-painel__acoes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}

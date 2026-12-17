@@ -1,0 +1,182 @@
+/* Tela de exercício: referência, séries de hoje, nova série e descanso. */
+.referencia {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  color: #1e3a8a;
+  background-color: #e8effe;
+}
+
+.exercicio__aviso {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--cor-aviso-borda);
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--cor-aviso);
+  background-color: var(--cor-aviso-fundo);
+}
+
+.exercicio__progresso {
+  margin: 0;
+  color: var(--cor-texto-suave);
+  font-weight: 600;
+}
+
+/* Lista de séries */
+.series {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 1rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  list-style: none;
+  background-color: var(--cor-superficie);
+}
+
+.series__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--cor-superficie-2);
+}
+
+.series__item:last-child {
+  border-bottom: 0;
+}
+
+.series__carga {
+  flex: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.series__detalhe {
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+}
+
+.series__acoes {
+  display: flex;
+  flex-basis: 100%;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.selo {
+  min-width: 4.5rem;
+  padding: 0.25rem 0.375rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.selo--aquecimento {
+  color: #374151;
+  background-color: var(--cor-superficie-2);
+}
+
+.selo--preparo {
+  color: var(--cor-aviso);
+  background-color: #fef3c7;
+}
+
+.selo--valida {
+  color: #1e3a8a;
+  background-color: #e8effe;
+}
+
+/* Escolha do tipo da próxima série */
+.tipos {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.tipos__botao {
+  flex: 1;
+  min-height: var(--alvo-minimo);
+  border: 1px solid var(--cor-borda);
+  border-radius: 0.75rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--cor-texto);
+  background-color: var(--cor-superficie);
+  cursor: pointer;
+}
+
+.tipos__botao[aria-pressed='true'] {
+  border: 3px solid var(--cor-destaque);
+  font-weight: 800;
+  color: var(--cor-destaque);
+}
+
+.tipos__botao:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.tipos__apoio {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.tipos__botao:focus-visible {
+  outline: 3px solid var(--cor-foco);
+  outline-offset: 2px;
+}
+
+/* Nova série e correção */
+.nova-serie,
+.corrigir {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin-top: 0.75rem;
+}
+
+/* Descanso */
+.descanso__linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.descanso__rotulo {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--cor-texto-suave);
+}
+
+.descanso__tempo {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.descanso__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* Botão Concluir série: fixo embaixo (a tela não tem barra de abas). */
+.exercicio__acao {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin-top: auto;
+  /* Fundo opaco: o conteúdo que rola por baixo não aparece atrás do botão nem da mensagem. */
+  padding-top: 0.5rem;
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  background-color: var(--cor-fundo);
+}

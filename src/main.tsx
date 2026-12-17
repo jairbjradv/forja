@@ -4,6 +4,7 @@ import { App } from './App';
 import { pedirPersistencia } from './dados/persistencia';
 import { AVISO_MOLDURA, estaEmMoldura } from './seguranca/moldura';
 import './estilos.css';
+import './ui/ui.css';
 
 const raiz = document.getElementById('root');
 if (!raiz) {

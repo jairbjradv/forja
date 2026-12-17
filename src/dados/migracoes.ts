@@ -39,6 +39,14 @@ export const MIGRACOES: readonly Migracao[] = [
       }
     },
   },
+  {
+    versao: 2,
+    descricao: 'cria a store estado_local (timer e preferências do aparelho; fora do backup)',
+    aplicar(db) {
+      // Fica de fora de `TABELAS`: não vai ao backup nem é apagada ao importar.
+      db.createObjectStore('estado_local', { keyPath: 'chave' });
+    },
+  },
 ];
 
 /** Confere que as migrações vão de 1 a N sem buracos e devolve N. */

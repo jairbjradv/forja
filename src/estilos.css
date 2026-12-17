@@ -1,13 +1,27 @@
 :root {
-  --cor-fundo: #14161b;
-  --cor-superficie: #1f232b;
-  --cor-texto: #f3f4f6;
-  --cor-texto-suave: #b8bec9;
-  --cor-destaque: #f97316;
-  --cor-destaque-texto: #111111;
-  --cor-foco: #fbbf24;
+  /* Tema claro do protótipo. Cores de texto/ação ajustadas para contraste >= 4,5:1. */
+  --cor-fundo: #f4f5f7;
+  --cor-superficie: #ffffff;
+  --cor-superficie-2: #eceef2;
+  --cor-borda: #d5d9e0;
+  --cor-texto: #111827;
+  --cor-texto-suave: #4b5563;
+  --cor-destaque: #2563eb;
+  --cor-destaque-texto: #ffffff;
+  --cor-escuro: #111827;
+  --cor-ok: #15803d;
+  --cor-aviso: #92400e;
+  --cor-aviso-fundo: #fffbeb;
+  --cor-aviso-borda: #f59e0b;
+  --cor-perigo: #b91c1c;
+  --cor-desabilitado-fundo: #e5e7eb;
+  --cor-desabilitado-texto: #4b5563;
+  --cor-foco: #1d4ed8;
+  --altura-abas: 3.5rem;
+  --alvo-minimo: 44px;
+  --raio: 0.875rem;
 
-  color-scheme: dark;
+  color-scheme: light;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
   color: var(--cor-texto);
@@ -37,46 +51,23 @@ body {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  /* viewport-fit=cover + barra translúcida no iOS: respeitar as áreas seguras. */
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
 }
 
 .conteudo {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 2rem 1.5rem;
+  gap: 1rem;
   max-width: 40rem;
   width: 100%;
   margin: 0 auto;
+  /* viewport-fit=cover: topo e lados respeitam as áreas seguras; o fundo é da barra de abas. */
+  padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right))
+    calc(1.5rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
 }
 
-.titulo {
-  margin: 0;
-  font-size: clamp(2.5rem, 12vw, 4rem);
-  line-height: 1.1;
-  color: var(--cor-destaque);
-}
-
-.lema {
-  margin: 0;
-  font-size: 1.25rem;
-  color: var(--cor-texto);
-}
-
-.aviso {
-  margin: 1rem 0 0;
-  color: var(--cor-texto-suave);
-}
-
-.rodape {
-  padding: 1rem 1.5rem;
-  text-align: center;
-  font-size: 0.875rem;
-  color: var(--cor-texto-suave);
+.conteudo--com-abas {
+  padding-bottom: calc(var(--altura-abas) + 1.5rem + env(safe-area-inset-bottom));
 }
 
 a {
@@ -84,7 +75,12 @@ a {
 }
 
 a:focus-visible,
-.botao:focus-visible {
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex='-1']:focus-visible {
   outline: 3px solid var(--cor-foco);
   outline-offset: 2px;
 }
@@ -92,7 +88,9 @@ a:focus-visible,
 .aviso-atualizacao {
   position: fixed;
   inset-inline: 1rem;
-  bottom: calc(1rem + env(safe-area-inset-bottom));
+  /* acima da barra de abas */
+  bottom: calc(var(--altura-abas) + 0.75rem + env(safe-area-inset-bottom));
+  z-index: 30;
   max-width: 28rem;
   margin-inline: auto;
 }
@@ -106,7 +104,8 @@ a:focus-visible,
   padding: 0.75rem 1rem;
   border-radius: 0.75rem;
   background-color: var(--cor-superficie);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+  border: 1px solid var(--cor-borda);
+  box-shadow: 0 4px 16px rgb(17 24 39 / 0.18);
 }
 
 .aviso-atualizacao__texto {
@@ -119,13 +118,19 @@ a:focus-visible,
 }
 
 .botao {
-  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--alvo-minimo);
   padding: 0.5rem 1rem;
-  border: 1px solid var(--cor-texto-suave);
-  border-radius: 0.5rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: 0.75rem;
   font: inherit;
+  font-weight: 600;
   color: var(--cor-texto);
-  background: transparent;
+  background-color: var(--cor-superficie);
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -133,7 +138,44 @@ a:focus-visible,
   border-color: var(--cor-destaque);
   color: var(--cor-destaque-texto);
   background-color: var(--cor-destaque);
-  font-weight: 600;
+}
+
+.botao--claro {
+  border-color: var(--cor-superficie);
+  color: var(--cor-destaque);
+  background-color: var(--cor-superficie);
+}
+
+.botao--escuro {
+  border-color: var(--cor-escuro);
+  color: #ffffff;
+  background-color: var(--cor-escuro);
+}
+
+.botao--perigo {
+  border-color: var(--cor-perigo);
+  color: #ffffff;
+  background-color: var(--cor-perigo);
+}
+
+.botao--texto {
+  border-color: transparent;
+  color: var(--cor-destaque);
+  background-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Só para ações destrutivas (remover, excluir). */
+.botao--texto-perigo {
+  border-color: transparent;
+  color: var(--cor-perigo);
+  background-color: transparent;
+}
+
+.botao--bloco {
+  display: flex;
+  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -145,11 +187,11 @@ a:focus-visible,
   }
 }
 
-/* Seção de Backup (provisória; a tela de Ajustes vem numa etapa futura). */
+/* Seção de Backup (dentro de Ajustes). */
 .backup {
-  margin-top: 2rem;
   padding: 1rem;
-  border-radius: 0.75rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
   background-color: var(--cor-superficie);
 }
 
@@ -200,21 +242,19 @@ a:focus-visible,
   color: var(--cor-texto-suave);
 }
 
+/* Desabilitado: cinza sólido com texto legível (>= 4,5:1), sem esmaecer com opacidade. */
 .botao:disabled {
+  border-color: var(--cor-borda);
+  color: var(--cor-desabilitado-texto);
+  background-color: var(--cor-desabilitado-fundo);
+  text-decoration: none;
   cursor: not-allowed;
-  opacity: 0.6;
 }
 
-input[type='file']:focus-visible {
-  outline: 3px solid var(--cor-foco);
-  outline-offset: 2px;
-}
-
-.botao--perigo {
-  border-color: #f87171;
-  color: #111111;
-  background-color: #f87171;
-  font-weight: 600;
+.botao--texto:disabled,
+.botao--texto-perigo:disabled {
+  border-color: transparent;
+  background-color: transparent;
 }
 
 .backup__tabela {
@@ -233,7 +273,7 @@ input[type='file']:focus-visible {
 .backup__tabela th,
 .backup__tabela td {
   padding: 0.25rem 0.5rem;
-  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+  border-bottom: 1px solid var(--cor-borda);
   text-align: end;
 }
 
@@ -251,4 +291,37 @@ input[type='file']:focus-visible {
   width: 100%;
   margin: 0;
   color: var(--cor-texto-suave);
+}
+
+/* Seletor de arquivo do backup: alvo de toque >= 44 px, só por CSS (o input nativo continua acessível). */
+.backup__rotulo + input[type='file'] {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--alvo-minimo);
+  padding: 0.25rem;
+  border: 1px dashed var(--cor-borda);
+  border-radius: 0.75rem;
+  font: inherit;
+  color: var(--cor-texto);
+  background-color: var(--cor-superficie);
+  cursor: pointer;
+}
+
+.backup__rotulo + input[type='file']::file-selector-button {
+  min-height: var(--alvo-minimo);
+  margin-right: 0.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: 0.75rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--cor-texto);
+  background-color: var(--cor-superficie-2);
+  cursor: pointer;
+}
+
+.backup__rotulo + input[type='file']:disabled {
+  cursor: not-allowed;
+  color: var(--cor-desabilitado-texto);
+  background-color: var(--cor-desabilitado-fundo);
 }

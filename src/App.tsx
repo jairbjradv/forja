@@ -1,27 +1,86 @@
-import { SecaoBackup } from './backup/SecaoBackup';
+import { Suspense, useEffect, useState } from 'react';
+import { semearTreinos } from './semente/treinos';
 import { AvisoAtualizacao } from './pwa/AvisoAtualizacao';
+import { ROTAS } from './rotas';
+import { BarraAbas } from './ui/BarraAbas';
+import { Botao } from './ui/Botao';
+import { Carregando } from './ui/Carregando';
+import type { ValorContextoDados } from './ui/contexto';
+import { useAgora, useUsarBanco } from './ui/dados';
+import { mensagemDoErro } from './ui/erros';
+import { LimiteErro } from './ui/LimiteErro';
+import { avisarMudanca } from './ui/mudancas';
+import { ProvedorDados } from './ui/ProvedorDados';
+import { acharRota, useCaminho } from './ui/caminhos';
+import { Roteador } from './ui/Roteador';
 
-const URL_CODIGO_FONTE = 'https://github.com/jairbjradv/forja';
+type Preparo = 'preparando' | 'pronto' | { readonly erro: string };
 
-export function App() {
+/** Cria os 4 treinos da primeira abertura (uma vez) antes de mostrar as telas. */
+function Casca() {
+  const usar = useUsarBanco();
+  const agora = useAgora();
+  const caminho = useCaminho();
+  const [preparo, setPreparo] = useState<Preparo>('preparando');
+  const [tentativa, setTentativa] = useState(0);
+
+  useEffect(() => {
+    let ativo = true;
+    usar((db) => semearTreinos(db, agora()))
+      .then((criou) => {
+        if (!ativo) return;
+        if (criou) avisarMudanca();
+        setPreparo('pronto');
+      })
+      .catch((erro: unknown) => {
+        if (ativo) setPreparo({ erro: mensagemDoErro(erro, 'abrir os dados do app') });
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [usar, agora, tentativa]);
+
+  const abas = acharRota(ROTAS, caminho)?.rota.abas === true;
+
   return (
     <>
-      <main className="conteudo">
-        <h1 className="titulo">Forja</h1>
-        <p className="lema">cada série conta</p>
-        <p className="aviso">
-          App em construção. Por enquanto esta é só a fundação: o registro de treinos chega nas
-          próximas versões.
-        </p>
-        <SecaoBackup />
+      <main className={`conteudo${abas ? ' conteudo--com-abas' : ''}`}>
+        {preparo === 'preparando' && <Carregando texto="Abrindo seus treinos…" />}
+        {typeof preparo === 'object' && (
+          <div className="tela-erro" role="alert">
+            <h1 className="cabecalho__titulo">Não foi possível abrir</h1>
+            <p>{preparo.erro}</p>
+            <Botao
+              variante="primario"
+              onClick={() => {
+                setPreparo('preparando');
+                setTentativa((n) => n + 1);
+              }}
+            >
+              Tentar de novo
+            </Botao>
+          </div>
+        )}
+        {/* key: ao mudar de tela o limite de erro recomeça (senão uma falha prenderia o app). */}
+        {preparo === 'pronto' && (
+          <LimiteErro key={caminho}>
+            <Suspense fallback={<Carregando />}>
+              <Roteador rotas={ROTAS} />
+            </Suspense>
+          </LimiteErro>
+        )}
       </main>
+      {preparo === 'pronto' && abas && <BarraAbas caminho={caminho} />}
       <AvisoAtualizacao />
-      <footer className="rodape">
-        <a href={URL_CODIGO_FONTE} target="_blank" rel="noopener noreferrer">
-          Código-fonte
-        </a>{' '}
-        <span>· AGPL-3.0-or-later</span>
-      </footer>
     </>
+  );
+}
+
+/** O app: provedor de dados + casca. `usar`/`agora` só mudam nos testes. */
+export function App(props: Partial<ValorContextoDados>) {
+  return (
+    <ProvedorDados {...props}>
+      <Casca />
+    </ProvedorDados>
   );
 }

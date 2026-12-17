@@ -1,0 +1,35 @@
+import { createElement, lazy } from 'react';
+import { TelaAjustes } from './telas/ajustes/TelaAjustes';
+import { TelaInicio } from './telas/inicio/TelaInicio';
+import { TelaTreino } from './telas/treino/TelaTreino';
+import type { Rota } from './ui';
+
+// Telas de outras etapas carregam sob demanda (arquivos separados no build).
+const TelaCheckin = lazy(() => import('./telas/checkin/TelaCheckin').then((m) => ({ default: m.TelaCheckin })));
+const TelaExercicio = lazy(() => import('./telas/exercicio/TelaExercicio').then((m) => ({ default: m.TelaExercicio })));
+const TelaAdicionar = lazy(() => import('./telas/catalogo/TelaAdicionar').then((m) => ({ default: m.TelaAdicionar })));
+const TelaNovoExercicio = lazy(() =>
+  import('./telas/catalogo/TelaNovoExercicio').then((m) => ({ default: m.TelaNovoExercicio })),
+);
+
+/** Tabela de rotas do app (a primeira que casar vale). `abas`: mostra a barra de abas. */
+export const ROTAS: readonly Rota[] = [
+  { padrao: '/', abas: true, elemento: () => createElement(TelaInicio) },
+  { padrao: '/treino/:treinoId', abas: true, elemento: ({ treinoId = '' }) => createElement(TelaTreino, { treinoId }) },
+  { padrao: '/treino/:treinoId/checkin', elemento: ({ treinoId = '' }) => createElement(TelaCheckin, { treinoId }) },
+  {
+    padrao: '/treino/:treinoId/exercicio/:exercicioId',
+    elemento: ({ treinoId = '', exercicioId = '' }) => createElement(TelaExercicio, { treinoId, exercicioId }),
+  },
+  { padrao: '/treino/:treinoId/adicionar', elemento: ({ treinoId = '' }) => createElement(TelaAdicionar, { treinoId }) },
+  { padrao: '/treino/:treinoId/novo', elemento: ({ treinoId = '' }) => createElement(TelaNovoExercicio, { treinoId }) },
+  {
+    padrao: '/treino/:treinoId/exercicio/:exercicioId/editar',
+    elemento: ({ treinoId = '', exercicioId = '' }) => createElement(TelaNovoExercicio, { treinoId, exercicioId }),
+  },
+  {
+    padrao: '/exercicio/:exercicioId/editar',
+    elemento: ({ exercicioId = '' }) => createElement(TelaNovoExercicio, { exercicioId }),
+  },
+  { padrao: '/ajustes', abas: true, elemento: () => createElement(TelaAjustes) },
+];

@@ -15,8 +15,16 @@ import {
   proximoInstante,
 } from './banco';
 import { MIGRACOES, VERSAO_ESQUEMA, type Migracao } from './migracoes';
+import { STORE_ESTADO_LOCAL } from './estadoLocal';
 import type { Config } from './tipos';
 import { TABELAS } from './tipos';
+
+/** Uma migração a mais que as do app (simula a próxima versão do esquema). */
+const PROXIMA = VERSAO_ESQUEMA + 1;
+const comProxima = (aplicar: Migracao['aplicar'] = () => undefined): Migracao[] => [
+  ...MIGRACOES,
+  { versao: PROXIMA, descricao: 'teste', aplicar },
+];
 
 async function configs(db: IDBDatabase): Promise<Config[]> {
   return emTransacao(db, 'config', 'readonly', (tx) => aguardar(tx.objectStore('config').getAll() as IDBRequest<Config[]>));
@@ -25,7 +33,7 @@ async function configs(db: IDBDatabase): Promise<Config[]> {
 describe('abrirBanco', () => {
   it('cria uma store por tabela e a config única com a versão do esquema', async () => {
     const db = await bancoDeTeste();
-    expect([...db.objectStoreNames].sort()).toEqual([...TABELAS].sort());
+    expect([...db.objectStoreNames].sort()).toEqual([...TABELAS, STORE_ESTADO_LOCAL].sort());
     expect(db.version).toBe(VERSAO_ESQUEMA);
     const [config, ...resto] = await configs(db);
     expect(resto).toHaveLength(0);
@@ -55,18 +63,36 @@ describe('abrirBanco', () => {
     const [antes] = await configs(db1);
     db1.close();
 
-    const v2 = vi.fn<Migracao['aplicar']>((db) => {
+    const proxima = vi.fn<Migracao['aplicar']>((db) => {
       db.createObjectStore('extra', { keyPath: 'id' });
     });
-    const migracoes: Migracao[] = [...MIGRACOES, { versao: 2, descricao: 'teste', aplicar: v2 }];
     const depois = new Date(AGORA.getTime() + 1000);
-    const db2 = await abrirBanco({ fabrica, migracoes, agora: () => depois });
-    expect(v2).toHaveBeenCalledOnce();
-    expect(db2.version).toBe(2);
+    const db2 = await abrirBanco({ fabrica, migracoes: comProxima(proxima), agora: () => depois });
+    expect(proxima).toHaveBeenCalledOnce();
+    expect(db2.version).toBe(PROXIMA);
     expect(db2.objectStoreNames.contains('extra')).toBe(true);
     const [config] = await configs(db2);
-    expect(config).toMatchObject({ id: antes?.id, versao_esquema: 2, atualizado_em: depois.toISOString() });
+    expect(config).toMatchObject({ id: antes?.id, versao_esquema: PROXIMA, atualizado_em: depois.toISOString() });
     db2.close();
+  });
+
+  it('migração 2: banco da versão 1 ganha a store estado_local e mantém os dados', async () => {
+    const fabrica = new IDBFactory();
+    const v1 = await abrirBanco({ fabrica, migracoes: MIGRACOES.slice(0, 1), agora: () => AGORA });
+    expect(v1.version).toBe(1);
+    expect(v1.objectStoreNames.contains(STORE_ESTADO_LOCAL)).toBe(false);
+    await emTransacao(v1, 'treino', 'readwrite', (tx) => aguardar(tx.objectStore('treino').put({ id: id(1) })));
+    const [antes] = await configs(v1);
+    v1.close();
+
+    const v2 = await abrirBanco({ fabrica, agora: () => AGORA });
+    expect(v2.version).toBe(VERSAO_ESQUEMA);
+    expect(v2.objectStoreNames.contains(STORE_ESTADO_LOCAL)).toBe(true);
+    expect(v2.transaction(STORE_ESTADO_LOCAL).objectStore(STORE_ESTADO_LOCAL).keyPath).toBe('chave');
+    expect(await emTransacao(v2, 'treino', 'readonly', (tx) => aguardar(tx.objectStore('treino').count()))).toBe(1);
+    const [config] = await configs(v2);
+    expect(config).toMatchObject({ id: antes?.id, versao_esquema: VERSAO_ESQUEMA });
+    v2.close();
   });
 
   it('migração com erro desfaz o upgrade e rejeita com o erro dela', async () => {
@@ -82,14 +108,13 @@ describe('abrirBanco', () => {
     ];
     await expect(abrirBanco({ fabrica, migracoes: quebrada })).rejects.toThrow('falhou a migração');
     const db = await abrirBanco({ fabrica });
-    expect(db.objectStoreNames.length).toBe(TABELAS.length);
+    expect(db.objectStoreNames.length).toBe(TABELAS.length + 1);
     db.close();
   });
 
   it('rejeita versão menor que a gravada (erro do próprio IndexedDB)', async () => {
     const fabrica = new IDBFactory();
-    const migracoes: Migracao[] = [...MIGRACOES, { versao: 2, descricao: 'nada', aplicar: () => undefined }];
-    (await abrirBanco({ fabrica, migracoes })).close();
+    (await abrirBanco({ fabrica, migracoes: comProxima() })).close();
     await expect(abrirBanco({ fabrica })).rejects.toHaveProperty('name', 'VersionError');
   });
 
@@ -102,22 +127,23 @@ describe('abrirBanco', () => {
     const fabrica = new IDBFactory();
     // Conexão "de outra aba" sem tratar versionchange: bloqueia o upgrade.
     const antiga = await new Promise<IDBDatabase>((resolve) => {
-      const req = fabrica.open(NOME_BANCO, 1);
+      const req = fabrica.open(NOME_BANCO, VERSAO_ESQUEMA);
       req.onupgradeneeded = () => {
         for (const t of TABELAS) req.result.createObjectStore(t, { keyPath: 'id' });
+        req.result.createObjectStore(STORE_ESTADO_LOCAL, { keyPath: 'chave' });
       };
       req.onsuccess = () => {
         resolve(req.result);
       };
     });
-    const migracoes: Migracao[] = [...MIGRACOES, { versao: 2, descricao: 'nada', aplicar: () => undefined }];
+    const migracoes = comProxima();
     const abrindo = abrirBanco({ fabrica, migracoes });
     await expect(abrindo).rejects.toThrow(MENSAGEM_BLOQUEADO);
     // A outra aba fecha: a abertura conclui por baixo e a conexão é fechada.
     antiga.close();
     await new Promise((r) => setTimeout(r, 20));
     const depois = await abrirBanco({ fabrica, migracoes });
-    expect(depois.version).toBe(2);
+    expect(depois.version).toBe(PROXIMA);
     depois.close();
   });
 
@@ -125,8 +151,7 @@ describe('abrirBanco', () => {
     const fabrica = new IDBFactory();
     const db = await abrirBanco({ fabrica });
     const fechar = vi.spyOn(db, 'close');
-    const migracoes: Migracao[] = [...MIGRACOES, { versao: 2, descricao: 'nada', aplicar: () => undefined }];
-    const nova = await abrirBanco({ fabrica, migracoes });
+    const nova = await abrirBanco({ fabrica, migracoes: comProxima() });
     expect(fechar).toHaveBeenCalled();
     nova.close();
   });
@@ -252,8 +277,7 @@ describe('obterBanco e comBanco', () => {
     expect(await obterBanco()).toBe(db);
     expect(db.name).toBe(NOME_BANCO);
     // Outra aba sobe a versão: a conexão é fechada e a próxima chamada reabre.
-    const migracoes: Migracao[] = [...MIGRACOES, { versao: 2, descricao: 'nada', aplicar: () => undefined }];
-    (await abrirBanco({ fabrica, migracoes })).close();
+    (await abrirBanco({ fabrica, migracoes: comProxima() })).close();
     await expect(obterBanco()).rejects.toHaveProperty('name', 'VersionError');
   });
 

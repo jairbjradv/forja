@@ -1,0 +1,159 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { version } from '../../../package.json';
+import { lerDescansoS } from '../../dados/estadoLocal';
+import { atualizarConfig, lerConfig } from '../../dados/repositorio';
+import { iniciarSessao } from '../../sessao/sessao';
+import { idTreinoSemente, semearTreinos } from '../../semente/treinos';
+import { bancoDeTeste } from '../../test/dados';
+import { SEGUNDA, renderizar } from '../../test/ui';
+import { ProvedorDados } from '../../ui';
+import { AvisoLicencas } from './AvisoLicencas';
+import { Sobre, URL_CODIGO_FONTE } from './Sobre';
+import { TelaAjustes } from './TelaAjustes';
+
+describe('TelaAjustes', () => {
+  it('mostra o título, os dados do aparelho e a seção de backup', async () => {
+    const banco = await bancoDeTeste(SEGUNDA);
+    await semearTreinos(banco, SEGUNDA);
+    await iniciarSessao(
+      banco,
+      { treinoId: idTreinoSemente(0), energia: null, reduzir_5: false, pulou_checkin: true },
+      SEGUNDA,
+    );
+    await renderizar(<TelaAjustes />, { banco });
+    expect(screen.getByRole('heading', { level: 1, name: 'Ajustes' })).toHaveFocus();
+    const dados = within(await screen.findByRole('region', { name: 'Dados salvos neste celular' }));
+    expect(dados.getByText('Sessões').nextSibling).toHaveTextContent('1');
+    expect(dados.getByText('Séries registradas').nextSibling).toHaveTextContent('0');
+    expect(dados.getByText('Último backup').nextSibling).toHaveTextContent('nunca · atrasado');
+    expect(screen.getByRole('region', { name: /Backup/ })).toBeInTheDocument();
+  });
+
+  it('mostra a data e a idade do último backup', async () => {
+    const banco = await bancoDeTeste(SEGUNDA);
+    const ontem = new Date(SEGUNDA.getTime() - 86_400_000).toISOString();
+    await atualizarConfig(banco, { ultimo_backup_em: ontem }, SEGUNDA);
+    await renderizar(<TelaAjustes />, { banco });
+    const dados = within(await screen.findByRole('region', { name: 'Dados salvos neste celular' }));
+    expect(dados.getByText('Último backup').nextSibling).toHaveTextContent('13/12/2026 (há 1 dia)');
+    expect(dados.getByText('Último backup').nextSibling).not.toHaveTextContent('atrasado');
+  });
+
+  it('salva lembrete e tempo de descanso de uma vez, só depois de mudar algo', async () => {
+    const usuario = userEvent.setup();
+    const banco = await bancoDeTeste(SEGUNDA);
+    await renderizar(<TelaAjustes />, { banco });
+    const salvar = await screen.findByRole('button', { name: 'Salvar preferências' });
+    expect(salvar).toBeDisabled();
+    const descanso = screen.getByRole('textbox', { name: /Descanso entre séries/ });
+    expect(descanso).toHaveValue('90');
+    await usuario.click(screen.getByRole('button', { name: 'Aumentar Descanso entre séries' }));
+    expect(descanso).toHaveValue('105');
+    await usuario.click(screen.getByRole('button', { name: 'Diminuir Lembrar do backup a cada' }));
+    expect(salvar).toBeEnabled();
+    await usuario.click(salvar);
+    expect(await screen.findByText('Preferências salvas.')).toBeInTheDocument();
+    expect(await lerDescansoS(banco)).toBe(105);
+    const { lembrete_dias } = await lerConfig(banco);
+    expect(lembrete_dias).toBe(6);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Salvar preferências' })).toBeDisabled();
+    });
+  });
+
+  it('os limites do descanso (15 a 600 s) são respeitados', async () => {
+    const usuario = userEvent.setup();
+    const banco = await bancoDeTeste(SEGUNDA);
+    await renderizar(<TelaAjustes />, { banco });
+    const descanso = await screen.findByRole('textbox', { name: /Descanso entre séries/ });
+    await usuario.clear(descanso);
+    await usuario.type(descanso, '10');
+    // 10 s está abaixo do mínimo: o valor não muda e some ao sair do campo.
+    await usuario.tab();
+    expect(descanso).toHaveValue('90');
+    await usuario.clear(descanso);
+    await usuario.type(descanso, '15');
+    expect(screen.getByRole('button', { name: 'Diminuir Descanso entre séries' })).toHaveAttribute('aria-disabled', 'true');
+    await usuario.clear(descanso);
+    await usuario.type(descanso, '600');
+    expect(screen.getByRole('button', { name: 'Aumentar Descanso entre séries' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('mostra o erro quando salvar falha', async () => {
+    const usuario = userEvent.setup();
+    const banco = await bancoDeTeste(SEGUNDA);
+    await renderizar(<TelaAjustes />, { banco });
+    await usuario.click(await screen.findByRole('button', { name: 'Aumentar Descanso entre séries' }));
+    banco.close();
+    await usuario.click(screen.getByRole('button', { name: 'Salvar preferências' }));
+    expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent(/Não foi possível/);
+  });
+
+  it('erro de leitura aparece como alerta', async () => {
+    render(
+      <ProvedorDados usar={() => Promise.reject(new Error('x'))}>
+        <TelaAjustes />
+      </ProvedorDados>,
+    );
+    const alertas = await screen.findAllByRole('alert');
+    expect(alertas.some((a) => a.textContent.includes('Não foi possível ler'))).toBe(true);
+  });
+});
+
+describe('Sobre', () => {
+  it('traz versão, licença AGPL e o link do código-fonte seguro', () => {
+    render(<Sobre />);
+    expect(screen.getByText(new RegExp(`Versão ${version.replaceAll('.', '\\.')}`))).toBeInTheDocument();
+    expect(screen.getByText(/Licença: AGPL-3\.0-or-later/)).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Código-fonte' });
+    expect(link).toHaveAttribute('href', URL_CODIGO_FONTE);
+    expect(URL_CODIGO_FONTE).toBe('https://github.com/jairbjradv/forja');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('os créditos AGPL e MIT vêm do NOTICE.md e abrem num <details>', async () => {
+    const usuario = userEvent.setup();
+    render(<Sobre />);
+    const resumo = screen.getByText('Créditos e licenças de terceiros');
+    const detalhes = resumo.closest('details');
+    expect(detalhes).not.toHaveAttribute('open');
+    await usuario.click(resumo);
+    expect(detalhes).toHaveAttribute('open');
+    expect(screen.getByRole('heading', { level: 3, name: 'Origem: openGym' })).toBeInTheDocument();
+    expect(screen.getByText(/Duarte Santos/)).toBeInTheDocument();
+    expect(screen.getAllByText(/MIT License/).length).toBeGreaterThanOrEqual(2);
+    const externo = screen.getByRole('link', { name: 'ExerciseDB v1' });
+    expect(externo).toHaveAttribute('href', 'https://exercisedb.dev/');
+    expect(externo).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+});
+
+describe('AvisoLicencas', () => {
+  it('só vira link o que começa com https://; o resto fica como texto', () => {
+    render(
+      <AvisoLicencas
+        texto={[
+          'Veja [seguro](https://exemplo.org/a), [ruim](javascript:alert(1)), [arquivo](LICENSE),',
+          '<https://exemplo.org/b>, **negrito** e `código`.',
+        ].join('\n')}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'seguro' })).toHaveAttribute('href', 'https://exemplo.org/a');
+    expect(screen.getByRole('link', { name: 'https://exemplo.org/b' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link')).toHaveLength(2);
+    expect(screen.getByText(/ruim/)).toBeInTheDocument();
+    expect(screen.getByText('negrito').tagName).toBe('STRONG');
+    expect(screen.getByText(/código/)).toBeInTheDocument();
+    expect(document.querySelector('script')).toBeNull();
+  });
+
+  it('texto com marcas HTML aparece como texto, sem virar elemento', () => {
+    render(<AvisoLicencas texto={'Olá <img src=x onerror=alert(1)> mundo'} />);
+    expect(document.querySelector('img')).toBeNull();
+    expect(screen.getByText(/<img src=x/)).toBeInTheDocument();
+  });
+});
+
