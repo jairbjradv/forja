@@ -28,6 +28,7 @@ export default mergeConfig(
           'src/regras/**': LIMITE_CRITICO,
           'src/dados/**': LIMITE_CRITICO,
           'src/backup/**': LIMITE_CRITICO,
+          'src/catalogo/**': LIMITE_CRITICO,
         },
       },
     },

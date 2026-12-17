@@ -22,7 +22,8 @@
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b",
     "icons": "pwa-assets-generator",
-    "check:dist": "node scripts/check-dist.ts"
+    "check:dist": "node scripts/check-dist.ts",
+    "catalogo": "node scripts/gerar-catalogo.ts"
   },
   "dependencies": {
     "react": "19.3.1",
