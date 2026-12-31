@@ -1,5 +1,7 @@
 import { listarAtivos, obter } from '../../dados/repositorio';
 import type { Exercicio, Sessao, Treino } from '../../dados/tipos';
+import { lerRecuperacao } from '../../recuperacao/leitura';
+import { seriesNoDeload } from '../../regras/fadiga';
 import { treinoDeHoje } from '../../sessao/hoje';
 import { sessaoEmAndamento } from '../../sessao/sessao';
 import { alternativasEfetivas } from './plano';
@@ -8,7 +10,7 @@ export interface ItemTreino {
   /** Id da ligação treino × exercício (é o que "remover" exclui). */
   readonly id: string;
   readonly exercicio: Exercicio;
-  /** Séries válidas planejadas. */
+  /** Séries válidas planejadas (metade na semana leve). */
   readonly planejadas: number;
   /** Séries válidas feitas na sessão em andamento (0 sem sessão), contando a alternativa. */
   readonly feitas: number;
@@ -45,6 +47,8 @@ export async function lerTreino(db: IDBDatabase, treinoId: string, agora: Date):
   ]);
   const series = sessao === null ? [] : (await listarAtivos(db, 'serie')).filter((s) => s.sessao_id === sessao.id);
   const exercicioPorId = new Map(exercicios.map((e) => [e.id, e]));
+  const historico = sessao === null ? null : (await lerRecuperacao(db)).historico;
+  const semanaLeve = historico?.sessoes.find((s) => s.id === sessao?.id)?.em_deload === true;
 
   const itens: ItemTreino[] = [];
   const ordenadas = ligacoes
@@ -58,7 +62,7 @@ export async function lerTreino(db: IDBDatabase, treinoId: string, agora: Date):
     itens.push({
       id: ligacao.id,
       exercicio,
-      planejadas: ligacao.series_planejadas,
+      planejadas: semanaLeve ? seriesNoDeload(ligacao.series_planejadas) : ligacao.series_planejadas,
       feitas: series.filter(
         (s) => s.tipo === 'valida' && (s.exercicio_id === exercicio.id || s.exercicio_id === alternativa?.id),
       ).length,

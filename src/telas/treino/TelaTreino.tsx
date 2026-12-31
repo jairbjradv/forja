@@ -1,8 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { limparTimer } from "../../dados/estadoLocal";
 import { excluir } from "../../dados/repositorio";
-import { finalizarSessao } from "../../sessao/sessao";
 import {
   BarraProgresso,
   Botao,
@@ -20,6 +18,8 @@ import {
   useGravar,
   useLeitura,
 } from "../../ui";
+import { Sugestoes } from "../recuperacao/Sugestoes";
+import { BotaoComecar } from "./BotaoComecar";
 import {
   concluido,
   lerTreino,
@@ -64,7 +64,7 @@ function LinhaExercicio({ item, treinoId, primeiro, ultimo, onMover, onRemover }
   const nome = item.exercicio.nome;
   return (
     <li className="item-exercicio item-exercicio--plano">
-      {/* Sempre abre o exercício; sem sessão, a própria tela do exercício leva ao check-in. */}
+      {/* Sempre abre o exercício; sem sessão, a própria tela do exercício oferece começar. */}
       <Link para={`${base}/${segmento(item.exercicio.id)}`} className="item-exercicio__principal">
         <span className={`marca marca--${estado.classe}`} aria-hidden="true">
           {estado.classe === "concluido" ? "✓" : ""}
@@ -141,7 +141,6 @@ function ConteudoTreino({
   const idLista = useId();
   const tituloLista = useRef<HTMLHeadingElement>(null);
   const [removendo, setRemovendo] = useState<ItemTreino | null>(null);
-  const [finalizando, setFinalizando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [mensagem, setMensagem] = useState({ texto: "", erro: false });
 
@@ -189,26 +188,6 @@ function ConteudoTreino({
     }
   }
 
-  async function confirmarFim(sessaoId: string): Promise<void> {
-    setOcupado(true);
-    try {
-      await gravar(async (db) => {
-        await finalizarSessao(db, sessaoId, agora());
-        // O descanso de uma sessão encerrada não deve reaparecer na próxima.
-        await limparTimer(db);
-      });
-      navegar("/");
-    } catch (erro) {
-      setFinalizando(false);
-      setMensagem({
-        texto: mensagemDoErro(erro, "finalizar o treino"),
-        erro: true,
-      });
-    } finally {
-      setOcupado(false);
-    }
-  }
-
   return (
     <>
       {itens.length > 0 && (
@@ -236,6 +215,8 @@ function ConteudoTreino({
           />
         </Cartao>
       )}
+
+      {sessao !== null && <Sugestoes sessaoId={sessao.id} />}
 
       <section aria-labelledby={idLista}>
         <h2
@@ -276,22 +257,11 @@ function ConteudoTreino({
 
       <div className="acao-fixa">
         {emAndamento ? (
-          <Botao
-            variante="escuro"
-            bloco
-            onClick={() => {
-              setFinalizando(true);
-            }}
-          >
+          <Link para={`/treino/${id}/finalizar`} className="botao botao--escuro botao--bloco">
             Finalizar treino
-          </Botao>
-        ) : itens.length > 0 ? (
-          <Link
-            para={`/treino/${id}/checkin`}
-            className="botao botao--primario botao--bloco"
-          >
-            Começar treino
           </Link>
+        ) : itens.length > 0 ? (
+          <BotaoComecar treinoId={treinoId} />
         ) : null}
       </div>
 
@@ -315,27 +285,6 @@ function ConteudoTreino({
         </DialogoConfirmacao>
       )}
 
-      {finalizando && sessao !== null && (
-        <DialogoConfirmacao
-          titulo="Finalizar o treino?"
-          rotuloConfirmar="Finalizar treino"
-          rotuloCancelar="Continuar treinando"
-          ocupado={ocupado}
-          onConfirmar={() => {
-            void confirmarFim(sessao.id);
-          }}
-          onCancelar={() => {
-            setFinalizando(false);
-          }}
-        >
-          <p>
-            {planejadas > 0
-              ? `Você fez ${String(feitas)} de ${String(planejadas)} séries válidas planejadas.`
-              : `Você fez ${String(feitas)} séries válidas.`}{" "}
-            A sessão será encerrada e as séries ficam guardadas no histórico.
-          </p>
-        </DialogoConfirmacao>
-      )}
     </>
   );
 }

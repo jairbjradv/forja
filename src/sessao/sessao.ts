@@ -7,8 +7,17 @@
  */
 import { aguardar, emTransacao } from '../dados/banco';
 import { MAX_REGISTROS, criarContexto, validarRegistro } from '../dados/esquema';
-import { ErroIntegridade, RegistroNaoEncontrado, atualizar, obter } from '../dados/repositorio';
-import type { Nota, Sessao, Treino } from '../dados/tipos';
+import {
+  ErroIntegridade,
+  RegistroNaoEncontrado,
+  atualizarNaTransacao,
+  criarNaTransacao,
+  gravarDoMusculoNaTransacao,
+  tabelasParaGravar,
+} from '../dados/repositorio';
+import type { GrupoMuscular, Nota, Sessao, Treino } from '../dados/tipos';
+import { calibracoesDaSessao } from '../recuperacao/calibrar';
+import { TABELAS_DO_HISTORICO, lerNaTransacao } from '../recuperacao/leitura';
 import { deveOferecerReducao } from '../regras';
 
 /** Depois disto, uma sessão sem `fim` deixa de contar como em andamento. */
@@ -116,14 +125,55 @@ export async function iniciarSessao(db: IDBDatabase, dados: DadosIniciarSessao, 
 }
 
 /**
- * Encerra a sessão (`fim` = agora; nunca antes do início, se o relógio voltou).
- * Já finalizada: devolve como está, sem mexer. Lança RegistroNaoEncontrado se
- * a sessão não existir.
+ * Começa o treino sem perguntar nada (as perguntas vêm no fim). `pulou_checkin` fica
+ * true até a pessoa responder alguma coisa ao finalizar.
  */
-export async function finalizarSessao(db: IDBDatabase, sessaoId: string, agora: Date = new Date()): Promise<Sessao> {
-  const atual = await obter(db, 'sessao', sessaoId);
-  if (atual === undefined || atual.excluido) throw new RegistroNaoEncontrado('Sessão não encontrada');
-  if (atual.fim !== null) return atual;
-  const fim = new Date(Math.max(agora.getTime(), Date.parse(atual.inicio))).toISOString();
-  return atualizar(db, 'sessao', sessaoId, { fim }, agora);
+export function comecarTreino(db: IDBDatabase, treinoId: string, agora: Date = new Date()): Promise<Sessao> {
+  return iniciarSessao(db, { treinoId, energia: null, reduzir_5: false, pulou_checkin: true }, agora);
+}
+
+/** Respostas do fim do treino; null = não respondeu. */
+export interface RespostasFinais {
+  readonly energia: Nota | null;
+  readonly sono: Nota | null;
+  readonly dor_articular: Nota | null;
+  readonly so_cansaco: boolean | null;
+  readonly dores: readonly { readonly musculo: GrupoMuscular; readonly nota: Nota }[];
+}
+
+const TABELAS_DO_FIM = [...new Set([...tabelasParaGravar(['sessao', 'dor_checkin', 'calibracao_musculo']), ...TABELAS_DO_HISTORICO])];
+
+/**
+ * Encerra a sessão (`fim` = agora; nunca antes do início, se o relógio voltou), grava as
+ * respostas (sem `respostas`, nada além do fim) e calibra os músculos, tudo numa
+ * transação: a calibração acontece uma única vez por sessão. Já finalizada: devolve
+ * como está, sem mexer. Lança RegistroNaoEncontrado se a sessão não existir.
+ */
+export function finalizarSessao(
+  db: IDBDatabase,
+  sessaoId: string,
+  agora: Date = new Date(),
+  respostas?: RespostasFinais,
+): Promise<Sessao> {
+  return emTransacao(db, TABELAS_DO_FIM, 'readwrite', async (tx) => {
+    const atual = (await aguardar(tx.objectStore('sessao').get(sessaoId))) as Sessao | undefined;
+    if (atual === undefined || atual.excluido) throw new RegistroNaoEncontrado('Sessão não encontrada');
+    if (atual.fim !== null) return atual;
+
+    const fim = new Date(Math.max(agora.getTime(), Date.parse(atual.inicio))).toISOString();
+    let mudancas: Partial<Sessao> = { fim };
+    if (respostas !== undefined) {
+      const { dores, ...notas } = respostas;
+      const respondeu = dores.length > 0 || Object.values(notas).some((v) => v !== null);
+      mudancas = { fim, ...notas, pulou_checkin: atual.pulou_checkin && !respondeu };
+    }
+    const sessao = await atualizarNaTransacao(tx, 'sessao', sessaoId, mudancas, agora);
+    for (const { musculo, nota } of respostas?.dores ?? []) {
+      await criarNaTransacao(tx, 'dor_checkin', { sessao_id: sessaoId, musculo, nota }, agora);
+    }
+    for (const calibracao of calibracoesDaSessao(await lerNaTransacao(tx), sessaoId, agora)) {
+      await gravarDoMusculoNaTransacao(tx, 'calibracao_musculo', calibracao, agora);
+    }
+    return sessao;
+  });
 }

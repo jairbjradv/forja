@@ -90,7 +90,7 @@ describe('App', () => {
   });
 
   it.each([
-    [`/treino/${UPPER_A}/checkin`],
+    [`/treino/${UPPER_A}/finalizar`],
     [`/treino/${UPPER_A}/exercicio/qualquer`],
     [`/treino/${UPPER_A}/exercicio/qualquer/editar`],
     [`/treino/${UPPER_A}/adicionar`],
@@ -100,6 +100,17 @@ describe('App', () => {
     await abrir(caminho);
     expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Principal' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['#/volume', 'Volume semanal'],
+    ['#/musculos', 'Músculos'],
+    ['#/prioridade', 'Prioridade'],
+  ])('a rota %s abre com as abas e sem estilo inline', async (caminho, titulo) => {
+    await abrir(caminho.slice(1));
+    expect(await screen.findByRole('heading', { level: 1, name: titulo })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Principal' })).toBeInTheDocument();
+    expect(document.querySelectorAll('[style]')).toHaveLength(0);
   });
 
   it('não usa estilo inline em nenhuma das telas principais (CSP)', async () => {

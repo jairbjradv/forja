@@ -1,0 +1,103 @@
+/* Telas de recuperação e volume. */
+.recuperacao__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.recuperacao__nav > a {
+  flex: 1;
+}
+
+.recuperacao__nav > a[aria-current='page'] {
+  border: 3px solid var(--cor-destaque);
+  font-weight: 800;
+}
+
+.recuperacao__lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recuperacao__item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.recuperacao__item:first-child {
+  padding-top: 0;
+}
+
+.recuperacao__item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.recuperacao__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.recuperacao__subtitulo {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.recuperacao__estado {
+  font-size: 0.875rem;
+}
+
+.recuperacao__item--pronto .recuperacao__estado {
+  color: var(--cor-ok);
+}
+
+.recuperacao__item--recuperando .recuperacao__estado {
+  color: var(--cor-aviso);
+}
+
+.recuperacao__item--fatigado .recuperacao__estado {
+  color: var(--cor-perigo);
+}
+
+.recuperacao__texto {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.recuperacao__sinais {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.recuperacao__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.recuperacao__detalhes summary {
+  min-height: var(--alvo-minimo);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.recuperacao__selecao {
+  min-height: var(--alvo-minimo);
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: 0.75rem;
+  font: inherit;
+  color: var(--cor-texto);
+  background-color: var(--cor-superficie);
+}

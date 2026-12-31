@@ -33,8 +33,11 @@
  * - Restante em segundos arredonda para cima e nunca fica negativo; restante zero = terminou.
  * - Relógio que volta para trás (agora < início) conta como nada decorrido: restante = duração inteira, nunca mais.
  * - +30 s soma ao fim mantendo o início; se o timer já terminou, recomeça com novo fim = agora + 30 s.
+ * - Energia sugerida (decisão do dono): série a série, a carga vale antes das repetições; o exercício sobe ou cai pelo saldo; séries a mais não contam.
+ * - "Maioria" = mais da metade dos exercícios comparáveis. Comparação: última sessão do mesmo treino com válida, fora as de Reduzir e de deload.
  */
 export { TEXTO_MANTER, TEXTO_REDUZIR, deveOferecerReducao, escolhaParaReduzir5, type EscolhaEnergia } from './energia';
+export { sugerirEnergia, type EntradaEnergiaSugerida } from './energiaSugerida';
 export { deveSubirCarga, type EntradaProgressao } from './progressao';
 export {
   pesoSugerido,

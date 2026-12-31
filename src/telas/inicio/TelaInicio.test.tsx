@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { listarAtivos } from '../../dados/repositorio';
 import { finalizarSessao, iniciarSessao } from '../../sessao/sessao';
 import { idTreinoSemente, semearTreinos } from '../../semente/treinos';
 import { bancoDeTeste } from '../../test/dados';
@@ -41,17 +42,21 @@ describe('TelaInicio', () => {
     expect(screen.getByText('Este treino ainda não tem exercícios.')).toBeInTheDocument();
   });
 
-  it('com exercícios, "Começar treino" leva ao check-in e resume os músculos na lista', async () => {
+  it('com exercícios, "Começar treino" abre a sessão direto e resume os músculos na lista', async () => {
     const banco = await bancoSemeado();
     await exercicioNoTreino(banco, UPPER_A, 'Supino máquina');
     await exercicioNoTreino(banco, UPPER_A, 'Crucifixo', { ordem: 1 });
     await renderizar(<TelaInicio />, { banco });
-    expect(await screen.findByRole('link', { name: 'Começar treino' })).toHaveAttribute(
-      'href',
-      `#/treino/${UPPER_A}/checkin`,
-    );
+    const comecar = await screen.findByRole('button', { name: 'Começar treino' });
     expect(screen.getByText(/2 exercícios · você escolhe a ordem/)).toBeInTheDocument();
     expect(screen.getByText(/Seg · Peito/)).toBeInTheDocument();
+    await userEvent.click(comecar);
+    await waitFor(() => {
+      expect(window.location.hash).toBe(`#/treino/${UPPER_A}`);
+    });
+    expect(await listarAtivos(banco, 'sessao')).toMatchObject([
+      { treino_id: UPPER_A, energia: null, reduzir_5: false, pulou_checkin: true, fim: null },
+    ]);
   });
 
   it('com sessão em andamento mostra "Continuar treino" e a marca "em andamento"', async () => {
@@ -84,8 +89,8 @@ describe('TelaInicio', () => {
     await finalizarSessao(banco, sessao.id, SEGUNDA);
     await renderizar(<TelaInicio />, { banco });
     expect(await screen.findByRole('heading', { level: 2, name: 'Treino concluído hoje' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Começar treino' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Começar de novo' })).toHaveAttribute('href', `#/treino/${UPPER_A}/checkin`);
+    expect(screen.queryByRole('button', { name: 'Começar treino' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Começar de novo' })).toBeEnabled();
   });
 
   it('uma sessão de ontem não conta como concluído hoje', async () => {
@@ -95,7 +100,7 @@ describe('TelaInicio', () => {
     const sessao = await iniciarSessao(banco, { treinoId: UPPER_A, energia: 3, reduzir_5: false, pulou_checkin: false }, ontem);
     await finalizarSessao(banco, sessao.id, ontem);
     await renderizar(<TelaInicio />, { banco });
-    expect(await screen.findByRole('link', { name: 'Começar treino' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Começar treino' })).toBeInTheDocument();
   });
 
   it('em dia de descanso mostra o próximo treino', async () => {

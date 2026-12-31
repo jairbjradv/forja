@@ -85,6 +85,11 @@
   color: #ffffff;
 }
 
+/* Erro ao começar o treino, dentro do cartão do Início. */
+.cartao--destaque .mensagem__texto--erro {
+  color: #fff;
+}
+
 .cartao--aviso {
   border-color: var(--cor-aviso-borda);
   color: var(--cor-aviso);

@@ -10,10 +10,12 @@ interface Props {
   readonly tituloRef: Ref<HTMLHeadingElement>;
   readonly onCorrigir: (serie: Serie) => void;
   readonly onExcluir: (serie: Serie) => void;
+  /** Séries a destacar como principal do músculo. */
+  readonly principais: ReadonlySet<string>;
 }
 
 /** As séries de hoje deste exercício, com o selo do tipo e o RIR das válidas. */
-export function ListaSeries({ series, titulo, idTitulo, tituloRef, onCorrigir, onExcluir }: Props) {
+export function ListaSeries({ series, titulo, idTitulo, tituloRef, onCorrigir, onExcluir, principais }: Props) {
   return (
     <section aria-labelledby={idTitulo}>
       <h2 id={idTitulo} ref={tituloRef} tabIndex={-1} className="secao__titulo">
@@ -31,6 +33,7 @@ export function ListaSeries({ series, titulo, idTitulo, tituloRef, onCorrigir, o
                 <span className="series__carga">{descreverSerie(serie)}</span>
                 <span className="series__detalhe">
                   {serie.tipo === 'valida' ? (serie.rir === null ? 'sem RIR' : textoRir(serie.rir)) : 'não conta'}
+                  {principais.has(serie.id) && <strong> · série principal</strong>}
                 </span>
                 <span className="series__acoes">
                   <Botao

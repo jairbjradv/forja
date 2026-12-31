@@ -1,7 +1,16 @@
 import { lerDescansoS } from '../../dados/estadoLocal';
 import { listarAtivos, obter } from '../../dados/repositorio';
-import type { Exercicio, Serie, Sessao, TipoSerie, Treino } from '../../dados/tipos';
+import type { Exercicio, GrupoMuscular, Serie, Sessao, TipoSerie, Treino } from '../../dados/tipos';
+import { lerRecuperacao, type Recuperacao } from '../../recuperacao/leitura';
 import { deveSubirCarga, pesoSugerido, type CargaSugerida } from '../../regras';
+import {
+  prioridadeDe,
+  quedaNoExercicio,
+  resumoNoTreino,
+  seriesNoDeload,
+  type QuedaNoExercicio,
+  type ResumoNoTreino,
+} from '../../regras/fadiga';
 import { sessaoEmAndamento } from '../../sessao/sessao';
 import { alternativasEfetivas } from '../treino/plano';
 import type { Opcao } from '../../ui';
@@ -44,6 +53,34 @@ export interface Sugestao {
   readonly falhou: boolean;
 }
 
+/** Avisos de volume e fadiga da sessão (vazios se o histórico tiver data inválida). */
+export interface AvisosDoTreino {
+  /** Um por músculo principal do exercício. */
+  readonly musculos: readonly (ResumoNoTreino & { readonly musculo: GrupoMuscular })[];
+  /** Ids das séries que foram a 1ª útil de algum desses músculos hoje. */
+  readonly principais: ReadonlySet<string>;
+  readonly queda: QuedaNoExercicio | null;
+  /** A sessão está numa semana leve (deload) aceita. */
+  readonly semanaLeve: boolean;
+}
+
+export function avisosDoTreino(
+  { historico, musculo_prioridade }: Recuperacao,
+  sessaoId: string,
+  exercicio: Pick<Exercicio, 'id' | 'musculos_principais'>,
+): AvisosDoTreino {
+  const musculos = exercicio.musculos_principais.flatMap((musculo) => {
+    if (historico === null || musculo === 'outros') return [];
+    return [{ musculo, ...resumoNoTreino(historico, sessaoId, prioridadeDe(musculo, musculo_prioridade)) }];
+  });
+  return {
+    musculos,
+    principais: new Set(musculos.flatMap((m) => m.serie_principal_id ?? [])),
+    queda: historico === null ? null : quedaNoExercicio(historico, sessaoId, exercicio.id),
+    semanaLeve: historico?.sessoes.find((s) => s.id === sessaoId)?.em_deload === true,
+  };
+}
+
 export type DadosExercicio =
   | { readonly estado: 'sem-treino' }
   | { readonly estado: 'sem-exercicio'; readonly treino: Treino }
@@ -67,6 +104,7 @@ export type DadosExercicio =
       readonly hoje: readonly Serie[];
       readonly sugestao: Sugestao;
       readonly descansoS: number;
+      readonly avisos: AvisosDoTreino;
     };
 
 /** Ordem cronológica; ISO em UTC ordena como texto (e não quebra com data corrompida). */
@@ -134,13 +172,15 @@ export async function lerExercicio(
     lerDescansoS(db),
   ]);
   const series = todasSeries.filter((s) => s.exercicio_id === exercicioId);
+  const avisos = avisosDoTreino(await lerRecuperacao(db), sessao.id, exercicio);
   const par = ligacao.exercicio_id === exercicioId ? alternativas.get(ligacao.id) : ligacao.exercicio_id;
   return {
     estado: 'ok',
     treino,
     exercicio,
     sessao,
-    planejadas: ligacao.series_planejadas,
+    avisos,
+    planejadas: avisos.semanaLeve ? seriesNoDeload(ligacao.series_planejadas) : ligacao.series_planejadas,
     hoje: series.filter((s) => s.sessao_id === sessao.id).sort(porHorario),
     sugestao: calcularSugestao(exercicio, sessao, sessoes, series),
     descansoS: ligacao.descanso_s ?? descansoPadrao,
@@ -151,6 +191,7 @@ export async function lerExercicio(
     subirCarga:
       ligacao.reps_max !== null &&
       !sessao.reduzir_5 &&
+      !avisos.semanaLeve &&
       deveSubirCarga({
         exercicio_id: exercicioId,
         sessao_atual: sessao,

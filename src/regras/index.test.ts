@@ -18,6 +18,7 @@ describe('src/regras/index', () => {
         'reduzirCincoPorCento',
         'restanteMs',
         'restanteSegundos',
+        'sugerirEnergia',
         'terminou',
       ].sort(),
     );

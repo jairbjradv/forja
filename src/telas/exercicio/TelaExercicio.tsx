@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { gravarTimer } from '../../dados/estadoLocal';
 import { criar, excluir } from '../../dados/repositorio';
@@ -14,14 +14,16 @@ import {
   MensagemStatus,
   OpcoesRadio,
   ROTULO_EQUIPAMENTO,
+  ROTULO_MUSCULO,
   Stepper,
   mensagemDoErro,
-  navegar,
   segmento,
   useAgora,
   useGravar,
   useLeitura,
 } from '../../ui';
+import { TEXTO_SEMANA_LEVE, numero } from '../recuperacao/textos';
+import { BotaoComecar } from '../treino/BotaoComecar';
 import { textoDescanso, textoPlano } from '../treino/plano';
 import { Descanso } from './Descanso';
 import {
@@ -56,7 +58,7 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
   const gravar = useGravar();
   const idLista = useId();
   const tituloLista = useRef<HTMLHeadingElement>(null);
-  const { exercicio, sessao, hoje, sugestao, planejadas, noPar, observacao, descansoS } = dados;
+  const { exercicio, sessao, hoje, sugestao, planejadas, noPar, observacao, descansoS, avisos } = dados;
 
   const [tipo, setTipo] = useState<TipoSerie>('valida');
   // O que a pessoa digitou. Sem digitar, vale o pré-preenchimento (sempre só sugestão).
@@ -169,6 +171,7 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
       )}
       {observacao !== null && <p className="observacao">{observacao}</p>}
       {sugestao.falhou && <p className="exercicio__aviso">{AVISO_SEM_SUGESTAO}</p>}
+      {avisos.semanaLeve && <p className="exercicio__aviso">Semana leve: {TEXTO_SEMANA_LEVE}.</p>}
 
       <p className="exercicio__progresso">
         {planejadas > 0
@@ -177,7 +180,21 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
         {noPar > 0 && planejadas > 0 && ` (${String(noPar)} na alternativa)`}
       </p>
 
+      {avisos.musculos.map((m) => (
+        <p key={m.musculo} className={m.no_teto ? 'exercicio__aviso' : 'exercicio__progresso'}>
+          {ROTULO_MUSCULO[m.musculo]}: {numero(m.series_uteis)} de {m.teto} séries úteis hoje.
+          {m.no_teto && ' Limite do dia: mais séries agora cansam mais do que ajudam.'}
+        </p>
+      ))}
+      {avisos.queda?.encerrar === true && (
+        <p className="exercicio__aviso">
+          O rendimento caiu {Math.round(avisos.queda.queda * 100)}% desde a melhor série de hoje. Vale encerrar este
+          exercício.
+        </p>
+      )}
+
       <ListaSeries
+        principais={avisos.principais}
         series={hoje}
         titulo="Séries de hoje"
         idTitulo={idLista}
@@ -316,13 +333,6 @@ export function TelaExercicio({ treinoId, exercicioId }: { readonly treinoId: st
     lerExercicio(db, treinoId, exercicioId, agora()),
   );
   const dados = leitura.estado === 'pronto' ? leitura.dados : null;
-  const semSessao = dados?.estado === 'sem-sessao';
-
-  // As séries pertencem à sessão: sem treino em andamento, começa pelo check-in.
-  useEffect(() => {
-    if (semSessao) navegar(`/treino/${segmento(treinoId)}/checkin`, { substituir: true });
-  }, [semSessao, treinoId]);
-
   const exercicio = dados !== null && dados.estado !== 'sem-treino' && dados.estado !== 'sem-exercicio' ? dados.exercicio : null;
   let titulo = 'Exercício';
   if (dados?.estado === 'sem-treino') titulo = 'Treino não encontrado';
@@ -349,7 +359,7 @@ export function TelaExercicio({ treinoId, exercicioId }: { readonly treinoId: st
         voltarRotulo="Treino"
         {...(subtitulo === undefined ? {} : { subtitulo })}
       />
-      {(leitura.estado === 'carregando' || semSessao) && <Carregando />}
+      {leitura.estado === 'carregando' && <Carregando />}
       {leitura.estado === 'erro' && <MensagemStatus erro mensagem={leitura.mensagem} />}
       {dados?.estado === 'sem-treino' && (
         <p className="texto-suave">Este treino não existe mais. Volte ao início e escolha outro.</p>
@@ -368,6 +378,13 @@ export function TelaExercicio({ treinoId, exercicioId }: { readonly treinoId: st
           <Link para={`/treino/${segmento(treinoId)}`} className="botao botao--primario">
             Voltar ao treino
           </Link>
+        </>
+      )}
+      {/* As séries pertencem à sessão: sem treino em andamento, começa aqui mesmo. */}
+      {dados?.estado === 'sem-sessao' && (
+        <>
+          <p className="texto-suave">Comece o treino para registrar as séries.</p>
+          <BotaoComecar treinoId={treinoId} />
         </>
       )}
       {dados?.estado === 'ok' && <ConteudoExercicio dados={dados} />}

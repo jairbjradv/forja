@@ -119,12 +119,14 @@ describe('cabeçalho, referência e sessão', () => {
     expect(campo('Repetições')).toHaveValue('10');
   });
 
-  it('sem treino em andamento leva ao check-in', async () => {
+  it('sem treino em andamento oferece começar ali mesmo, sem perguntas', async () => {
     const { banco, exercicio } = await bancoComExercicio();
-    abrir(banco, exercicio.id);
-    await waitFor(() => {
-      expect(window.location.hash).toBe(`#/treino/${UPPER_A}/checkin`);
-    });
+    const { usuario } = abrir(banco, exercicio.id);
+    await usuario.click(await screen.findByRole('button', { name: 'Começar treino' }));
+    expect(await screen.findByRole('button', { name: 'Concluir série' })).toBeInTheDocument();
+    expect(await listarAtivos(banco, 'sessao')).toMatchObject([
+      { energia: null, reduzir_5: false, pulou_checkin: true, fim: null },
+    ]);
   });
 
   it('treino ou exercício que não existem mostram aviso, sem travar', async () => {
@@ -714,5 +716,39 @@ describe('descanso (timer)', () => {
     await gravarTimer(banco, iniciarTimer(relogio.ms() - 15_000, 90));
     abrir(banco, exercicio.id, relogio);
     expect(await screen.findByText('01:15')).toBeInTheDocument();
+  });
+});
+
+describe('TelaExercicio: volume e fadiga', () => {
+  async function comSeries(cargas: readonly { reps: number }[]) {
+    const { banco, exercicio } = await bancoComExercicio(4);
+    const sessao = await comecarTreino(banco);
+    for (const [i, { reps }] of cargas.entries()) {
+      await registrar(banco, sessao.id, exercicio.id, { peso: 50, reps, em: new Date(SEGUNDA.getTime() + i * 1000) });
+    }
+    return { banco, exercicio, sessao };
+  }
+
+  it('conta as séries úteis do músculo e destaca a série principal', async () => {
+    const { banco, exercicio } = await comSeries([{ reps: 10 }, { reps: 10 }]);
+    abrir(banco, exercicio.id);
+    expect(await screen.findByText('Peito: 2 de 6 séries úteis hoje.')).toBeInTheDocument();
+    expect(screen.getAllByText('· série principal')).toHaveLength(1);
+    expect(screen.queryByText(/Vale encerrar/)).not.toBeInTheDocument();
+  });
+
+  it('avisa no limite do dia e quando o rendimento cai mais de 10%', async () => {
+    const { banco, exercicio } = await comSeries([10, 10, 10, 10, 10, 4].map((reps) => ({ reps })));
+    abrir(banco, exercicio.id);
+    expect(await screen.findByText(/Peito: 6 de 6 séries úteis hoje\. Limite do dia/)).toBeInTheDocument();
+    expect(screen.getByText(/O rendimento caiu 1[0-9]% desde a melhor série de hoje/)).toBeInTheDocument();
+  });
+
+  it('semana leve aceita: metade das séries planejadas e o aviso', async () => {
+    const { banco, exercicio, sessao } = await comSeries([]);
+    await criar(banco, 'sugestao', { sessao_id: sessao.id, musculo: null, tipo: 'deload', aceita: true }, SEGUNDA);
+    abrir(banco, exercicio.id);
+    expect(await screen.findByText(/Semana leve: metade das séries/)).toBeInTheDocument();
+    expect(screen.getByText('0 de 2 séries válidas hoje')).toBeInTheDocument();
   });
 });

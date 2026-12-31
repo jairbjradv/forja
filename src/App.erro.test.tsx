@@ -1,4 +1,4 @@
-// Arquivo separado: aqui o arquivo da tela de check-in "não carrega" (como um chunk lazy sem rede).
+// Arquivo separado: aqui o arquivo da tela de fim de treino "não carrega" (como um chunk lazy sem rede).
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,7 @@ import { bancoDeTeste } from './test/dados';
 import { SEGUNDA } from './test/ui';
 
 vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: vi.fn() }));
-vi.mock('./telas/checkin/TelaCheckin', () => {
+vi.mock('./telas/finalizar/TelaFinalizar', () => {
   throw new Error('Failed to fetch dynamically imported module');
 });
 
@@ -25,7 +25,7 @@ describe('App com uma tela que não carrega', () => {
 
   it('mostra o erro, e as abas e o link para o início tiram o app da tela de erro', async () => {
     const banco = await bancoDeTeste(SEGUNDA);
-    window.location.hash = `#/treino/${idTreinoSemente(0)}/checkin`;
+    window.location.hash = `#/treino/${idTreinoSemente(0)}/finalizar`;
     render(<App usar={(acao) => acao(banco)} agora={() => SEGUNDA} />);
     const usuario = userEvent.setup();
 

@@ -1,10 +1,12 @@
 import { CabecalhoTela, Carregando, Cartao, MensagemStatus, ROTULO_MUSCULO, useLeitura } from '../../ui';
+import { NavRecuperacao } from '../recuperacao/NavRecuperacao';
+import { Painel } from '../recuperacao/Painel';
 import { lerVolume } from './dados';
 import './volume.css';
 
 const numero = (n: number): string => n.toLocaleString('pt-BR');
 
-/** Séries planejadas por semana, por grupo muscular. */
+/** Painel da semana (feito) e séries planejadas por semana, por grupo muscular. */
 export function TelaVolume() {
   const leitura = useLeitura('volume', lerVolume);
   return (
@@ -13,8 +15,12 @@ export function TelaVolume() {
         titulo="Volume semanal"
         voltarPara="/"
         voltarRotulo="Início"
-        subtitulo="Séries válidas planejadas por semana, somando os seus treinos."
+        subtitulo="O que você fez e o que está planejado."
       />
+      <NavRecuperacao atual="/volume" />
+      <Painel />
+      <h2 className="secao__titulo">Planejado nos treinos</h2>
+      <p className="texto-suave">Séries válidas planejadas por semana, somando os seus treinos.</p>
       {leitura.estado === 'carregando' && <Carregando />}
       {leitura.estado === 'erro' && <MensagemStatus erro mensagem={leitura.mensagem} />}
       {leitura.estado === 'pronto' &&

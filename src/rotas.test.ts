@@ -6,7 +6,10 @@ describe('ROTAS', () => {
   it.each([
     ['/', {}, true],
     ['/treino/t1', { treinoId: 't1' }, true],
-    ['/treino/t1/checkin', { treinoId: 't1' }, false],
+    ['/treino/t1/finalizar', { treinoId: 't1' }, false],
+    ['/volume', {}, true],
+    ['/musculos', {}, true],
+    ['/prioridade', {}, true],
     ['/treino/t1/exercicio/e1', { treinoId: 't1', exercicioId: 'e1' }, false],
     ['/treino/t1/adicionar', { treinoId: 't1' }, false],
     ['/treino/t1/novo', { treinoId: 't1' }, false],

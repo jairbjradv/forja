@@ -306,7 +306,7 @@ function Campos({ dados, inicial, treinoId, seriesIniciais, aoSalvar, aoExcluir,
         >
           <legend className="catalogo-campo__rotulo">Músculo principal</legend>
           <p id={`${idMusculos}-ajuda`} className="catalogo-campo__ajuda">
-            Conta 1 série. É o que a fadiga e o check-in de dor usam. Escolha pelo menos um.
+            Conta 1 série. É o que a fadiga e a pergunta de dor usam. Escolha pelo menos um.
           </p>
           <div className="catalogo-opcoes">
             {MUSCULOS_EXERCICIO.map((musculo, indice) => (

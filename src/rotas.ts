@@ -5,7 +5,7 @@ import { TelaTreino } from './telas/treino/TelaTreino';
 import type { Rota } from './ui';
 
 // Telas de outras etapas carregam sob demanda (arquivos separados no build).
-const TelaCheckin = lazy(() => import('./telas/checkin/TelaCheckin').then((m) => ({ default: m.TelaCheckin })));
+const TelaFinalizar = lazy(() => import('./telas/finalizar/TelaFinalizar').then((m) => ({ default: m.TelaFinalizar })));
 const TelaExercicio = lazy(() => import('./telas/exercicio/TelaExercicio').then((m) => ({ default: m.TelaExercicio })));
 const TelaAdicionar = lazy(() => import('./telas/catalogo/TelaAdicionar').then((m) => ({ default: m.TelaAdicionar })));
 const TelaNovoTreino = lazy(() => import('./telas/treino/TelaNovoTreino').then((m) => ({ default: m.TelaNovoTreino })));
@@ -21,6 +21,10 @@ const TelaCargaExercicio = lazy(() =>
 );
 const TelaPeso = lazy(() => import('./telas/evolucao/TelaPeso').then((m) => ({ default: m.TelaPeso })));
 const TelaMedidas = lazy(() => import('./telas/evolucao/TelaMedidas').then((m) => ({ default: m.TelaMedidas })));
+const TelaMusculos = lazy(() => import('./telas/recuperacao/TelaMusculos').then((m) => ({ default: m.TelaMusculos })));
+const TelaPrioridade = lazy(() =>
+  import('./telas/recuperacao/TelaPrioridade').then((m) => ({ default: m.TelaPrioridade })),
+);
 
 /** Tabela de rotas do app (a primeira que casar vale). `abas`: mostra a barra de abas. */
 export const ROTAS: readonly Rota[] = [
@@ -29,7 +33,7 @@ export const ROTAS: readonly Rota[] = [
   { padrao: '/treino/novo', elemento: () => createElement(TelaNovoTreino) },
   { padrao: '/treino/:treinoId', abas: true, elemento: ({ treinoId = '' }) => createElement(TelaTreino, { treinoId }) },
   { padrao: '/treino/:treinoId/editar', elemento: ({ treinoId = '' }) => createElement(TelaNovoTreino, { treinoId }) },
-  { padrao: '/treino/:treinoId/checkin', elemento: ({ treinoId = '' }) => createElement(TelaCheckin, { treinoId }) },
+  { padrao: '/treino/:treinoId/finalizar', elemento: ({ treinoId = '' }) => createElement(TelaFinalizar, { treinoId }) },
   {
     padrao: '/treino/:treinoId/exercicio/:exercicioId',
     elemento: ({ treinoId = '', exercicioId = '' }) => createElement(TelaExercicio, { treinoId, exercicioId }),
@@ -62,5 +66,7 @@ export const ROTAS: readonly Rota[] = [
   },
   { padrao: '/evolucao/peso', abas: true, elemento: () => createElement(TelaPeso) },
   { padrao: '/evolucao/medidas', abas: true, elemento: () => createElement(TelaMedidas) },
+  { padrao: '/musculos', abas: true, elemento: () => createElement(TelaMusculos) },
+  { padrao: '/prioridade', abas: true, elemento: () => createElement(TelaPrioridade) },
   { padrao: '/ajustes', abas: true, elemento: () => createElement(TelaAjustes) },
 ];

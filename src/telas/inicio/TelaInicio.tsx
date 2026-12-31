@@ -15,6 +15,7 @@ import {
   useAgora,
   useLeitura,
 } from '../../ui';
+import { BotaoComecar } from '../treino/BotaoComecar';
 import { lerInicio, type DadosInicio, type ResumoTreino } from './dados';
 
 const formatoDia = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -86,18 +87,12 @@ function CartaoDeHoje({ dados }: { readonly dados: DadosInicio }) {
           Treino concluído hoje
         </h2>
         <p className="cartao__texto">Bom trabalho. Se quiser treinar de novo, é só começar outra sessão.</p>
-        <Link para={`/treino/${id}/checkin`} className="botao botao--secundario botao--bloco">
-          Começar de novo
-        </Link>
+        <BotaoComecar treinoId={hoje.treino.id} rotulo="Começar de novo" variante="secundario" destino={`/treino/${id}`} />
       </Cartao>
     );
   }
 
-  const acao = hoje.emAndamento
-    ? { rotulo: 'Continuar treino', para: `/treino/${id}` }
-    : vazio
-      ? { rotulo: 'Montar treino', para: `/treino/${id}` }
-      : { rotulo: 'Começar treino', para: `/treino/${id}/checkin` };
+  const rotuloDoLink = hoje.emAndamento ? 'Continuar treino' : vazio ? 'Montar treino' : null;
 
   return (
     <Cartao variante="destaque" como="section" aria-labelledby={idTitulo}>
@@ -112,9 +107,13 @@ function CartaoDeHoje({ dados }: { readonly dados: DadosInicio }) {
             ? 'Este treino ainda não tem exercícios.'
             : `${textoExercicios(hoje.exercicios)} · você escolhe a ordem`}
       </p>
-      <Link para={acao.para} className="botao botao--claro botao--bloco">
-        {acao.rotulo}
-      </Link>
+      {rotuloDoLink === null ? (
+        <BotaoComecar treinoId={hoje.treino.id} variante="claro" destino={`/treino/${id}`} />
+      ) : (
+        <Link para={`/treino/${id}`} className="botao botao--claro botao--bloco">
+          {rotuloDoLink}
+        </Link>
+      )}
     </Cartao>
   );
 }

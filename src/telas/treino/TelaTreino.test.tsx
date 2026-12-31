@@ -1,13 +1,11 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { gravarTimer, lerTimer } from "../../dados/estadoLocal";
 import { excluir, listarAtivos, obter } from "../../dados/repositorio";
 import { idTreinoSemente, semearTreinos } from "../../semente/treinos";
 import {
   finalizarSessao,
   iniciarSessao,
-  sessaoEmAndamento,
 } from "../../sessao/sessao";
 import { bancoDeTeste, primeiro } from "../../test/dados";
 import { exercicioNoTreino, registrarSerie } from "../../test/treinos";
@@ -60,10 +58,10 @@ describe("TelaTreino sem sessão", () => {
       `#/treino/${UPPER_A}/exercicio/${supino.exercicio.id}`,
     );
     expect(
-      screen.getByRole("link", { name: "Começar treino" }),
-    ).toHaveAttribute("href", `#/treino/${UPPER_A}/checkin`);
+      screen.getByRole("button", { name: "Começar treino" }),
+    ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Finalizar treino" }),
+      screen.queryByRole("link", { name: "Finalizar treino" }),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "+ Adicionar exercício" }),
@@ -78,7 +76,7 @@ describe("TelaTreino sem sessão", () => {
       await screen.findByText(/ainda não tem exercícios/),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("link", { name: "Começar treino" }),
+      screen.queryByRole("button", { name: "Começar treino" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("Treino")).toBeInTheDocument();
     expect(
@@ -163,7 +161,7 @@ describe("TelaTreino com sessão em andamento", () => {
       screen.getByRole("link", { name: /Remada baixa/ }),
     ).toHaveTextContent("Concluído");
     expect(
-      screen.queryByRole("link", { name: "Começar treino" }),
+      screen.queryByRole("button", { name: "Começar treino" }),
     ).not.toBeInTheDocument();
   });
 
@@ -179,67 +177,20 @@ describe("TelaTreino com sessão em andamento", () => {
     ).toBeInTheDocument();
   });
 
-  it("Finalizar treino pede confirmação; confirmar encerra a sessão e volta ao início", async () => {
+  it('"Começar treino" abre a sessão direto, sem perguntar nada', async () => {
     const usuario = userEvent.setup();
     const { banco } = await bancoComTreino();
-    await iniciar(banco);
-    await gravarTimer(banco, {
-      iniciado_em_ms: SEGUNDA.getTime(),
-      duracao_ms: 90_000,
-    });
     await renderizar(<TelaTreino treinoId={UPPER_A} />, { banco });
     await usuario.click(
-      await screen.findByRole("button", { name: "Finalizar treino" }),
+      await screen.findByRole("button", { name: "Começar treino" }),
     );
-    const dialogo = screen.getByRole("dialog", { name: "Finalizar o treino?" });
-    expect(dialogo).toHaveAccessibleDescription(/0 de 5 séries válidas/);
-    await usuario.click(
-      within(dialogo).getByRole("button", { name: "Finalizar treino" }),
-    );
-    await waitFor(async () => {
-      expect(await sessaoEmAndamento(banco, UPPER_A, SEGUNDA)).toBeNull();
-    });
-    await waitFor(() => {
-      expect(window.location.hash).toBe("#/");
-    });
-    expect(await lerTimer(banco, SEGUNDA.getTime())).toBeNull();
-  });
-
-  it('"Continuar treinando" fecha o diálogo e não encerra a sessão', async () => {
-    const usuario = userEvent.setup();
-    const { banco } = await bancoComTreino();
-    await iniciar(banco);
-    await renderizar(<TelaTreino treinoId={UPPER_A} />, { banco });
-    const botao = await screen.findByRole("button", {
-      name: "Finalizar treino",
-    });
-    await usuario.click(botao);
-    await usuario.click(
-      screen.getByRole("button", { name: "Continuar treinando" }),
-    );
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(botao).toHaveFocus();
-    expect(await sessaoEmAndamento(banco, UPPER_A, SEGUNDA)).not.toBeNull();
-  });
-
-  it("mostra o erro se a sessão não pôde ser encerrada", async () => {
-    const usuario = userEvent.setup();
-    const { banco } = await bancoComTreino();
-    const sessao = await iniciar(banco);
-    await renderizar(<TelaTreino treinoId={UPPER_A} />, { banco });
-    await usuario.click(
-      await screen.findByRole("button", { name: "Finalizar treino" }),
-    );
-    await excluir(banco, "sessao", sessao.id, SEGUNDA);
-    await usuario.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Finalizar treino",
-      }),
-    );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Não encontrei este registro",
-    );
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "Finalizar treino" }),
+    ).toHaveAttribute("href", `#/treino/${UPPER_A}/finalizar`);
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(await listarAtivos(banco, "sessao")).toMatchObject([
+      { energia: null, reduzir_5: false, pulou_checkin: true, fim: null },
+    ]);
   });
 });
 

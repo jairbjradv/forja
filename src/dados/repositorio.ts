@@ -26,6 +26,7 @@ import {
   criarContexto,
   ehTabelaPorMusculo,
   type Contexto,
+  type TabelaPorMusculo,
   idApontado,
   semReferencia,
   idDoMusculo,
@@ -84,38 +85,78 @@ function idNovo(tabela: TabelaDados, dados: object): string {
   return crypto.randomUUID();
 }
 
+/** Tabelas que uma transação precisa abrir para gravar em `tabelas` (elas e as referenciadas). */
+export function tabelasParaGravar(tabelas: readonly TabelaDados[]): NomeTabela[] {
+  return [...new Set(tabelas.flatMap(tabelasDaGravacao))];
+}
+
+/**
+ * `criar` dentro de uma transação já aberta (abra-a com `tabelasParaGravar`): para gravar
+ * vários registros de uma vez, tudo ou nada.
+ */
+export async function criarNaTransacao<T extends TabelaDados>(
+  tx: IDBTransaction,
+  tabela: T,
+  dados: DadosNovos<T>,
+  agora: Date,
+): Promise<Tabelas[T]> {
+  const store = tx.objectStore(tabela);
+  const id = idNovo(tabela, dados);
+  const anterior = (await aguardar(store.get(id))) as Tabelas[T] | undefined;
+  if (anterior !== undefined && !anterior.excluido) {
+    throw new RegistroDuplicado(`Já existe um registro para este músculo em ${tabela}`);
+  }
+  if (anterior === undefined && (await aguardar(store.count())) >= MAX_REGISTROS[tabela]) {
+    throw new ErroIntegridade(
+      `Limite de ${String(MAX_REGISTROS[tabela])} registros em ${tabela} atingido (os excluídos também contam).`,
+    );
+  }
+  const atualizado_em = anterior === undefined ? agora.toISOString() : proximoInstante(anterior.atualizado_em, agora);
+  const registro = validarRegistro(
+    tabela,
+    { ...dados, id, atualizado_em, excluido: false },
+    tabela,
+    contextoDaGravacao(atualizado_em),
+  );
+  await conferirReferencias(tx, tabela, registro);
+  await aguardar(store.put(registro));
+  return registro;
+}
+
 export function criar<T extends TabelaDados>(
   db: IDBDatabase,
   tabela: T,
   dados: DadosNovos<T>,
   agora: Date = new Date(),
 ): Promise<Tabelas[T]> {
-  return emTransacao(db, tabelasDaGravacao(tabela), 'readwrite', async (tx) => {
-    const store = tx.objectStore(tabela);
-    const id = idNovo(tabela, dados);
-    const anterior = (await aguardar(store.get(id))) as Tabelas[T] | undefined;
-    if (anterior !== undefined && !anterior.excluido) {
-      throw new RegistroDuplicado(`Já existe um registro para este músculo em ${tabela}`);
-    }
-    if (anterior === undefined && (await aguardar(store.count())) >= MAX_REGISTROS[tabela]) {
-      throw new ErroIntegridade(
-        `Limite de ${String(MAX_REGISTROS[tabela])} registros em ${tabela} atingido (os excluídos também contam).`,
-      );
-    }
-    const atualizado_em = anterior === undefined ? agora.toISOString() : proximoInstante(anterior.atualizado_em, agora);
-    const registro = validarRegistro(
-      tabela,
-      { ...dados, id, atualizado_em, excluido: false },
-      tabela,
-      contextoDaGravacao(atualizado_em),
-    );
-    await conferirReferencias(tx, tabela, registro);
-    await aguardar(store.put(registro));
-    return registro;
-  });
+  return emTransacao(db, tabelasDaGravacao(tabela), 'readwrite', (tx) => criarNaTransacao(tx, tabela, dados, agora));
 }
 
 /** Lê o registro atual, aplica `alterar` e grava com `atualizado_em` novo. */
+async function alterarNaTransacao<T extends NomeTabela>(
+  tx: IDBTransaction,
+  tabela: T,
+  id: string,
+  alterar: (atual: Tabelas[T], atualizado_em: string) => object,
+  agora: Date,
+): Promise<Tabelas[T]> {
+  const store = tx.objectStore(tabela);
+  const atual = (await aguardar(store.get(id))) as Tabelas[T] | undefined;
+  if (atual === undefined || atual.excluido) {
+    throw new RegistroNaoEncontrado(`Registro não encontrado em ${tabela}`);
+  }
+  const atualizado_em = proximoInstante(atual.atualizado_em, agora);
+  const novo = validarRegistro(
+    tabela,
+    { ...alterar(atual, atualizado_em), id: atual.id, atualizado_em },
+    tabela,
+    contextoDaGravacao(atualizado_em),
+  );
+  await conferirReferencias(tx, tabela, novo);
+  await aguardar(store.put(novo));
+  return novo;
+}
+
 function gravarAlteracao<T extends NomeTabela>(
   db: IDBDatabase,
   tabela: T,
@@ -123,23 +164,43 @@ function gravarAlteracao<T extends NomeTabela>(
   alterar: (atual: Tabelas[T], atualizado_em: string) => object,
   agora: Date,
 ): Promise<Tabelas[T]> {
-  return emTransacao(db, tabelasDaGravacao(tabela), 'readwrite', async (tx) => {
-    const store = tx.objectStore(tabela);
-    const atual = (await aguardar(store.get(id))) as Tabelas[T] | undefined;
-    if (atual === undefined || atual.excluido) {
-      throw new RegistroNaoEncontrado(`Registro não encontrado em ${tabela}`);
-    }
-    const atualizado_em = proximoInstante(atual.atualizado_em, agora);
-    const novo = validarRegistro(
-      tabela,
-      { ...alterar(atual, atualizado_em), id: atual.id, atualizado_em },
-      tabela,
-      contextoDaGravacao(atualizado_em),
-    );
-    await conferirReferencias(tx, tabela, novo);
-    await aguardar(store.put(novo));
-    return novo;
-  });
+  return emTransacao(db, tabelasDaGravacao(tabela), 'readwrite', (tx) =>
+    alterarNaTransacao(tx, tabela, id, alterar, agora),
+  );
+}
+
+/** `atualizar` dentro de uma transação já aberta. */
+export function atualizarNaTransacao<T extends TabelaDados>(
+  tx: IDBTransaction,
+  tabela: T,
+  id: string,
+  mudancas: Partial<DadosNovos<T>>,
+  agora: Date,
+): Promise<Tabelas[T]> {
+  return alterarNaTransacao(tx, tabela, id, (atual) => ({ ...atual, ...mudancas, excluido: false }), agora);
+}
+
+/** Cria ou atualiza o registro único do músculo (prioridade e calibração). */
+export async function gravarDoMusculoNaTransacao<T extends TabelaPorMusculo>(
+  tx: IDBTransaction,
+  tabela: T,
+  dados: DadosNovos<T>,
+  agora: Date,
+): Promise<Tabelas[T]> {
+  const id = idDoMusculo(tabela, dados.musculo);
+  const atual = (await aguardar(tx.objectStore(tabela).get(id))) as Tabelas[T] | undefined;
+  return atual === undefined || atual.excluido
+    ? criarNaTransacao(tx, tabela, dados, agora)
+    : atualizarNaTransacao(tx, tabela, id, dados, agora);
+}
+
+export function gravarDoMusculo<T extends TabelaPorMusculo>(
+  db: IDBDatabase,
+  tabela: T,
+  dados: DadosNovos<T>,
+  agora: Date = new Date(),
+): Promise<Tabelas[T]> {
+  return emTransacao(db, tabela, 'readwrite', (tx) => gravarDoMusculoNaTransacao(tx, tabela, dados, agora));
 }
 
 export function atualizar<T extends TabelaDados>(
@@ -149,7 +210,9 @@ export function atualizar<T extends TabelaDados>(
   mudancas: Partial<DadosNovos<T>>,
   agora: Date = new Date(),
 ): Promise<Tabelas[T]> {
-  return gravarAlteracao(db, tabela, id, (atual) => ({ ...atual, ...mudancas, excluido: false }), agora);
+  return emTransacao(db, tabelasDaGravacao(tabela), 'readwrite', (tx) =>
+    atualizarNaTransacao(tx, tabela, id, mudancas, agora),
+  );
 }
 
 export async function excluir(db: IDBDatabase, tabela: TabelaDados, id: string, agora: Date = new Date()): Promise<void> {
