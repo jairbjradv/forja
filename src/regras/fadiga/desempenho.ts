@@ -1,6 +1,7 @@
 /** Desempenho do músculo: compara cada exercício com a vez anterior dele. */
 import type { GrupoMuscular } from '../../dados/tipos';
 import type { Historico, SessaoPronta } from './historico';
+import { JANELA_COMPARACAO_MS } from './parametros';
 import { e1rm, pesoDaSerie } from './series';
 
 /** Folga para erro de ponto flutuante. */
@@ -65,7 +66,10 @@ export function registrosDoMusculo(historico: Historico, musculo: GrupoMuscular,
   });
 }
 
-/** Cada exercício do músculo contra a vez anterior dele, em ordem de sessão. */
+/**
+ * Cada exercício do músculo contra a vez anterior dele, em ordem de sessão. Depois de
+ * mais de 28 dias parado não compara: a sessão da volta vira a nova base.
+ */
 export function comparacoesDoMusculo(historico: Historico, musculo: GrupoMuscular, ate_ms: number): ComparacaoExercicio[] {
   const anteriores = new Map<string, RegistroDesempenho>();
   const comparacoes: ComparacaoExercicio[] = [];
@@ -73,7 +77,8 @@ export function comparacoesDoMusculo(historico: Historico, musculo: GrupoMuscula
     const { exercicio_id, sessao_id, inicio_ms } = registro;
     const anterior = anteriores.get(exercicio_id);
     anteriores.set(exercicio_id, registro);
-    const comparacao = anterior === undefined ? null : compararSeries(registro, anterior);
+    if (anterior === undefined || inicio_ms - anterior.inicio_ms > JANELA_COMPARACAO_MS) continue;
+    const comparacao = compararSeries(registro, anterior);
     if (comparacao !== null) comparacoes.push({ ...comparacao, exercicio_id, sessao_id, inicio_ms });
   }
   return comparacoes;

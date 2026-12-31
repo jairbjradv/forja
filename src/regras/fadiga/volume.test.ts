@@ -35,6 +35,12 @@ describe('comparação entre sessões', () => {
     expect(c[0]).toMatchObject({ sessao_id: 's4', progrediu: true });
     expect(comparacoesDoMusculo(h, 'triceps', ms(9))).toEqual([]);
   });
+  it('mais de 28 dias depois não compara: a sessão atual vira a nova base', () => {
+    const em = (dia: number, peso: number) => ({ inicio: ms(dia), series: [['crucifixo', peso, 10, 1]] as const });
+    const c = (...t: Treinou[]) => comparacoesDoMusculo(historico(t), 'peito', ms(90)).map((x) => [x.sessao_id, x.progrediu]);
+    expect(c(em(2, 30), em(30, 20))).toEqual([['s2', false]]);
+    expect(c(em(2, 30), em(31, 20), em(33, 22))).toEqual([['s3', true]]);
+  });
   it('metade dos exercícios basta; sem comparação → null', () => {
     const h = historico([
       { inicio: ms(2), series: [['supino', 60, 8, 1], ['crucifixo', 20, 10, 1]] },
@@ -74,7 +80,7 @@ describe('fluxograma de volume (seção 6)', () => {
   it('não progrediu → manter, sem mexer em nada', () => {
     const t = PROGRIDE.map((x, i) => (i === 3 ? { ...x, series: vezes(5, 'crucifixo', 20, 10, 1) } : x)).slice(2);
     expect(avaliar(t, { meta_semanal: 9, mvr: 9 })).toEqual({
-      acao: 'manter', motivo: 'sem_progresso', series_semana: 10, volume_sugerido: 10, meta_semanal: 9, mvr: 9,
+      acao: 'manter', motivo: 'sem_progresso', series_semana: 10, volume_sugerido: 9, meta_semanal: 9, mvr: 9,
     });
   });
   it('dor articular acima de 2 em um check-in → manter e recuperar', () => {
@@ -100,6 +106,24 @@ describe('fluxograma de volume (seção 6)', () => {
     expect(avaliar(t, { meta_semanal: 12 })).toMatchObject({ acao: 'manter', motivo: 'topo_da_faixa', mvr: 12 });
     expect(avaliar(t, { nivel: 'foco', meta_semanal: 12 })).toMatchObject({ acao: 'aumentar', volume_sugerido: 13, meta_semanal: 13 });
   });
+  it('manter sugere a meta, não o que foi feito: semana sem treino ou de deload', () => {
+    expect(avaliar(PROGRIDE, { meta_semanal: 10 }, 3)).toMatchObject({ acao: 'manter', series_semana: 0, volume_sugerido: 10 });
+    const t = semanas([20, 20], [5, 3]);
+    expect(avaliar(t, { meta_semanal: 10 }, 2, { sugestoes: [sugestaoDeload('s3', true)] })).toMatchObject({
+      acao: 'manter', series_semana: 6, volume_sugerido: 10, meta_semanal: 10,
+    });
+  });
+  it('alerta de recuperação vindo de semanas anteriores impede aumentar', () => {
+    const energias = [2, 2, 2, 4] as const;
+    const t = PROGRIDE.map((x, i) => ({ ...x, sessao: { ...BOM, energia: energias[i] ?? 4 } }));
+    expect(avaliar(t)).toMatchObject({ acao: 'manter', motivo: 'alerta_recuperacao', mvr: null });
+  });
+  it('deload sugerido por outro músculo parado também impede aumentar', () => {
+    const t = PROGRIDE.map((x, i) => ({
+      ...x, series: [...x.series, ['triceps', 20, 10, 1] as const], sessao: { ...BOM, so_cansaco: i === 3 },
+    }));
+    expect(avaliar(t)).toMatchObject({ acao: 'manter', motivo: 'alerta_recuperacao' });
+  });
   it('Manutenção fica fora do fluxograma', () => {
     expect(avaliar(PROGRIDE, { nivel: 'manutencao' })).toBeNull();
   });
@@ -116,12 +140,17 @@ describe('redução com alerta de desempenho (seção 7)', () => {
     });
   });
   it('sai no máximo 2 e no mínimo 1 série por vez', () => {
-    expect(avaliar(semanas([20, [20, 22], 22, 22], [2, 2, 5, 5]), {}, 4)).toMatchObject({ volume_sugerido: 8 });
-    expect(avaliar(semanas([20, [20, 22], 22, 22], [6, 6, 5, 5]), {}, 4)).toMatchObject({ volume_sugerido: 9 });
+    expect(avaliar(semanas([20, [20, 22], 22, 22], [2, 2, 5, 5]), { meta_semanal: 10 }, 4)).toMatchObject({ volume_sugerido: 8 });
+    expect(avaliar(semanas([20, [20, 22], 22, 22], [6, 6, 5, 5]), { meta_semanal: 10 }, 4)).toMatchObject({ volume_sugerido: 9 });
   });
-  it('nunca progrediu → −1; a meta não sobe ao reduzir; com menos de 2 séries não reduz', () => {
-    expect(avaliar(semanas([22, 22], [5, 5]), { meta_semanal: 8 })).toMatchObject({ acao: 'reduzir', volume_sugerido: 9, meta_semanal: 8 });
+  it('nunca progrediu → −1; parte da meta, não do que foi feito; semana muito abaixo da meta → manter', () => {
+    expect(avaliar(semanas([22, 22], [5, 5]), { meta_semanal: 8 })).toMatchObject({ acao: 'reduzir', volume_sugerido: 7, meta_semanal: 7 });
+    expect(avaliar(semanas([22, 22], [4, 4]), { meta_semanal: 9 })).toMatchObject({ acao: 'reduzir', volume_sugerido: 8 });
+    expect(avaliar(semanas([22, 22], [4, 4]), { meta_semanal: 10 })).toMatchObject({
+      acao: 'manter', motivo: 'abaixo_da_meta', volume_sugerido: 10, meta_semanal: 10,
+    });
     const uma = [2, 9, 16].map((d) => ({ inicio: ms(d), series: vezes(1, 'crucifixo', 20, 10, 1) }));
-    expect(avaliar(uma, {}, 3)).toMatchObject({ acao: 'manter', motivo: 'sem_progresso' });
+    expect(avaliar(uma, {}, 3)).toMatchObject({ acao: 'manter', motivo: 'abaixo_da_meta', volume_sugerido: 8 });
+    expect(avaliar(uma, { meta_semanal: 1 }, 3)).toMatchObject({ acao: 'manter', motivo: 'sem_progresso' });
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cargasDoMusculo, montarHistorico } from './historico';
+import { e1rm, estimarRir } from './series';
 import { DIA, EXERCICIOS, dados, historico, ms, prioridade, vezes } from './montagem.fixture';
 
 describe('montarHistorico', () => {
@@ -44,6 +45,23 @@ describe('montarHistorico', () => {
     expect(uteis(historico([marca, semRir(10)]))).toEqual([[1, 1], [0, 0.5]]); // RIR 4 estimado
     expect(uteis(historico([marca, semRir(90)]))).toEqual([[1, 1], [1, 1]]); // só ela mesma: RIR 0
     expect(uteis(historico([marca, semRir(-1)]))).toEqual([[1, 1], [1, 1]]);
+  });
+  it('a melhor marca dos 90 dias é a mesma da busca direta', () => {
+    const treinos = Array.from({ length: 80 }, (_, i) => ({
+      inicio: ms(2) + i * 5 * DIA, series: vezes(1, 'supino', 60 + ((i * 37) % 50), 5 + (i % 6), i % 3 === 0 ? 1 : null),
+    }));
+    const h = historico(treinos);
+    for (const s of h.sessoes) {
+      const naJanela = h.sessoes.filter((o) => o.inicio_ms <= s.inicio_ms && o.inicio_ms > s.inicio_ms - 90 * DIA).flatMap((o) => o.series);
+      const marca = Math.max(...naJanela.map((x) => e1rm(x.peso_kg, x.reps, x.rir ?? 0)));
+      for (const x of s.series) expect(x.rir_usado).toBe(x.rir ?? estimarRir(x.peso_kg, x.reps, marca));
+    }
+  });
+  it('10 anos sem RIR montam depressa', () => {
+    const d = dados(Array.from({ length: 2000 }, (_, i) => ({ inicio: ms(2) + i * 2 * DIA, series: vezes(20, 'supino', 60, 8, null) })));
+    const antes = performance.now();
+    montarHistorico({ ...d, exercicios: EXERCICIOS });
+    expect(performance.now() - antes).toBeLessThan(3000); // a busca direta leva muito mais
   });
   it('RIR vazio sem como estimar: não conta como útil, mas cobra fadiga inteira', () => {
     const h = historico([{ inicio: ms(2), series: vezes(1, 'supino', 0, 20, null) }]);

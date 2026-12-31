@@ -1,5 +1,5 @@
 /** Fluxograma semanal: aumentar, manter ou reduzir as séries úteis de um músculo. */
-import { alertaDesempenho, deloadEmAndamento } from './alertas';
+import { alertaDesempenho, avaliarAlertas, deloadEmAndamento } from './alertas';
 import { inicioDaSemana } from './datas';
 import { comparacoesDoMusculo, progrediuNoPeriodo } from './desempenho';
 import { cargasDoMusculo, type Historico, type SessaoPronta } from './historico';
@@ -17,10 +17,12 @@ export type MotivoVolume =
   | 'progrediu'
   | 'topo_da_faixa'
   | 'sem_progresso'
+  | 'abaixo_da_meta'
   | 'sem_comparacao'
   | 'dor_articular'
   | 'energia_baixa'
   | 'sem_checkin'
+  | 'alerta_recuperacao'
   | 'deload'
   | 'alerta_desempenho';
 
@@ -29,7 +31,7 @@ export interface AvaliacaoVolume {
   readonly motivo: MotivoVolume;
   /** Séries úteis feitas na semana avaliada. */
   readonly series_semana: number;
-  /** Séries úteis sugeridas para esta semana. */
+  /** Séries úteis sugeridas para esta semana; ao manter, a própria meta. */
   readonly volume_sugerido: number;
   /** Novos valores para gravar em `musculo_prioridade` se a pessoa aceitar. */
   readonly meta_semanal: number;
@@ -45,11 +47,10 @@ function impedimento(sessoes: readonly SessaoPronta[]): MotivoVolume | null {
   return dores.length === 0 || energias.length === 0 ? 'sem_checkin' : null;
 }
 
-/** Tira 1 ou 2 séries, o mais perto possível do último volume em que progrediu. */
-function volumeReduzido(series: number, ultimoBom: number | null): number {
-  const maximo = Math.floor(series - 1);
-  const minimo = Math.ceil(series - 2);
-  return Math.min(maximo, Math.max(minimo, 1, Math.floor(ultimoBom ?? maximo)));
+/** Tira 1 ou 2 séries da meta, o mais perto possível do último volume em que progrediu. */
+function volumeReduzido(meta: number, ultimoBom: number | null): number {
+  const maximo = meta - 1;
+  return Math.min(maximo, Math.max(meta - 2, 1, Math.floor(ultimoBom ?? maximo)));
 }
 
 /**
@@ -68,7 +69,7 @@ export function avaliarVolume(historico: Historico, prioridade: DadosPrioridade,
     acao: 'manter',
     motivo,
     series_semana,
-    volume_sugerido: series_semana,
+    volume_sugerido: meta_semanal,
     meta_semanal,
     mvr: novoMvr,
   });
@@ -78,27 +79,31 @@ export function avaliarVolume(historico: Historico, prioridade: DadosPrioridade,
   if (progrediu === null) return manter('sem_comparacao');
 
   if (!progrediu) {
-    // Com menos de 2 séries não há o que tirar.
-    if (series_semana < 2 || !alertaDesempenho(historico, musculo, agora_ms)) return manter('sem_progresso');
+    // Com meta de 1 série não há o que tirar.
+    if (meta_semanal < 2 || !alertaDesempenho(historico, musculo, agora_ms)) return manter('sem_progresso');
+    // Fez menos do que a meta já reduzida: o problema não é volume demais.
+    if (series_semana < meta_semanal - 1) return manter('abaixo_da_meta');
     let ultimoBom: number | null = null;
     for (let s = 2; s <= SEMANAS_ATRAS && ultimoBom === null; s += 1) {
       const de = inicioDaSemana(agora_ms, -s);
       const ate = inicioDaSemana(agora_ms, 1 - s);
       if (progrediuNoPeriodo(comparacoes, de, ate) === true) ultimoBom = seriesUteisEntre(cargas, de, ate);
     }
-    const volume_sugerido = volumeReduzido(series_semana, ultimoBom);
+    const volume_sugerido = volumeReduzido(meta_semanal, ultimoBom);
     return {
       acao: 'reduzir',
       motivo: 'alerta_desempenho',
       series_semana,
       volume_sugerido,
-      meta_semanal: Math.min(meta_semanal, volume_sugerido),
+      meta_semanal: volume_sugerido,
       mvr,
     };
   }
 
   const bloqueio = impedimento(historico.sessoes.filter((s) => s.inicio_ms >= inicio && s.inicio_ms < fim));
   if (bloqueio !== null) return manter(bloqueio);
+  const { recuperacao, sugerir_deload } = avaliarAlertas(historico, agora_ms);
+  if (recuperacao || sugerir_deload) return manter('alerta_recuperacao');
 
   const feitas = Math.floor(series_semana);
   const novoMvr = Math.min(META_MAXIMA, Math.max(mvr ?? 0, feitas));

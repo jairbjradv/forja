@@ -17,8 +17,11 @@ export const FATOR_ACIMA_DO_TETO = 1.5;
 export const SERIES_POR_UNIDADE = 8;
 export const NOVIDADE_MIN = 0.75;
 export const NOVIDADE_MAX = 1.5;
-/** Séries semanais supostas para quem não tem histórico (âncora da novidade). */
+/** Séries semanais somadas aos dois lados da razão, para volume pequeno não a distorcer. */
 export const NOVIDADE_SERIES_BASE = 4;
+
+/** Com menos dias de histórico que isto, não há média para comparar: novidade 1. */
+export const NOVIDADE_DIAS_MIN = 28;
 
 export const LIMIAR_PRONTO = 0.25;
 export const LIMIAR_FATIGADO = 0.5;
@@ -54,6 +57,8 @@ export const JANELA_FADIGA_MS = 60 * DIA_MS;
 export const JANELA_MARCA_MS = 90 * DIA_MS;
 /** Acima disto a estimativa de carga máxima não serve para estimar RIR. */
 export const REPS_MAX_ESTIMATIVA = 12;
+/** Vez anterior do exercício mais velha que isto não serve de comparação. */
+export const JANELA_COMPARACAO_MS = 28 * DIA_MS;
 /** Sinais mais velhos que isto não geram alerta. */
 export const JANELA_ALERTAS_MS = 28 * DIA_MS;
 /** Intervalo mínimo entre dois deloads sugeridos. */

@@ -71,7 +71,7 @@ describe('meia-vida', () => {
 });
 
 describe('recuperação do músculo a partir do histórico', () => {
-  /** 5 semanas de 4 séries na segunda e na quinta: a novidade estabiliza em 1. */
+  /** 5 semanas de 4 séries na segunda e na quinta: a novidade fica em 1. */
   const regular = Array.from({ length: 5 }, (_, s) => [2, 5].map((d) => ({ inicio: ms(d + 7 * s), series: vezes(4, 'extensora', 50, 10, 1) }))).flat();
   const fim = ms(5 + 28) + 4 * 60_000;
 
@@ -96,12 +96,20 @@ describe('recuperação do músculo a partir do histórico', () => {
     expect(recuperacaoDoMusculo(h, 'quadriceps', 48, pronto + 60_000).estado).toBe('pronto');
     expect(recuperacaoDoMusculo(h, 'quadriceps', 48, pronto - 60_000).estado).toBe('recuperando');
   });
-  it('primeira sessão da vida cansa 1,5×; sessão futura não conta', () => {
+  it('sem 28 dias de histórico a novidade é 1; sessão futura não conta', () => {
     const h = historico([{ inicio: ms(2), series: vezes(4, 'extensora', 50, 10, 1) }]);
-    expect(recuperacaoDoMusculo(h, 'quadriceps', 48, ms(2, 18, 4)).fadiga).toBeCloseTo(1 - Math.exp(-0.75), 10);
+    expect(recuperacaoDoMusculo(h, 'quadriceps', 48, ms(2, 18, 4)).fadiga).toBeCloseTo(1 - Math.exp(-0.5), 10);
     expect(recuperacaoDoMusculo(h, 'quadriceps', 48, ms(1))).toEqual({
       musculo: 'quadriceps', fadiga: 0, estado: 'pronto', horas_ate_pronto: 0, ultima_ms: null,
     });
+  });
+  it('com 28 dias de histórico a volta de uma pausa cansa mais', () => {
+    const volta = (dia: number) => {
+      const h = historico([{ inicio: ms(2), series: vezes(1, 'supino', 50, 10, 1) }, { inicio: ms(dia), series: vezes(4, 'extensora', 50, 10, 1) }]);
+      return -Math.log(1 - recuperacaoDoMusculo(h, 'quadriceps', 48, ms(dia, 18, 4)).fadiga);
+    };
+    expect(volta(29)).toBeCloseTo(0.5, 10);
+    expect(volta(30)).toBeCloseTo(0.75, 10);
   });
   it('treinar 30 min mais cedo na semana seguinte não dobra a novidade', () => {
     const treinos = [0, 1, 2, 3, 4].map((s) => ({ inicio: ms(2) + s * 7 * DIA - s * 30 * 60_000, series: vezes(4, 'extensora', 50, 10, 1) }));

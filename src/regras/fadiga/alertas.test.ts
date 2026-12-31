@@ -98,6 +98,11 @@ describe('deload', () => {
     expect(alertas(t, 17, s).sem_progresso).toEqual([]); // só 1 sessão avaliada depois do deload
     expect(alertas([...t, treino(20, 20)], 20, s).sem_progresso).toEqual(['peito']);
   });
+  it('queda na quinzena não usa marca de antes do deload', () => {
+    const t = [treino(2, 100), { inicio: ms(5), series: [] }, treino(17, 90), treino(20, 92)];
+    expect(alertas(t, 20).sem_progresso).toEqual(['peito']);
+    expect(alertas(t, 20, [sugestaoDeload('s2', true)]).sem_progresso).toEqual([]);
+  });
   it('metade das séries, para cima, no mínimo 1', () => {
     expect([0, 1, 2, 3, 4, 5].map(seriesNoDeload)).toEqual([0, 1, 1, 2, 2, 3]);
     expect(() => seriesNoDeload(-1)).toThrow(RangeError);

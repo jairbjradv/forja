@@ -93,29 +93,29 @@ interface Marca {
   readonly valor: number;
 }
 
-/** Melhores marcas por exercício (série acima do limite de repetições não entra). */
-function marcasPorExercicio(sessoes: readonly { inicio_ms: number; series: readonly SerieDeEntrada[] }[]): Map<string, Marca[]> {
-  const marcas = new Map<string, Marca[]>();
-  for (const { inicio_ms, series } of sessoes) {
+/**
+ * Melhor marca de cada exercício nos 90 dias até a sessão (ela incluída). Receber as
+ * sessões em ordem de início. Cada fila guarda só marcas que ainda podem ser a melhor,
+ * em ordem decrescente: a primeira é a resposta, e o custo total é linear.
+ */
+function criarMarcas(): (inicio_ms: number, series: readonly SerieDeEntrada[]) => (exercicio_id: string) => number | null {
+  const filas = new Map<string, Marca[]>();
+  return (inicio_ms, series) => {
     for (const s of series) {
       const rir = s.rir ?? 0;
       if (s.tipo !== 'valida' || s.reps + rir > REPS_MAX_ESTIMATIVA) continue;
-      const marca = { inicio_ms, valor: e1rm(s.peso_kg, s.reps, rir) };
-      const lista = marcas.get(s.exercicio_id);
-      if (lista === undefined) marcas.set(s.exercicio_id, [marca]);
-      else lista.push(marca);
+      const fila = filas.get(s.exercicio_id) ?? [];
+      const valor = e1rm(s.peso_kg, s.reps, rir);
+      while ((fila.at(-1)?.valor ?? Infinity) <= valor) fila.pop();
+      fila.push({ inicio_ms, valor });
+      filas.set(s.exercicio_id, fila);
     }
-  }
-  return marcas;
-}
-
-function melhorMarca(marcas: readonly Marca[], inicio_ms: number): number | null {
-  let melhor: number | null = null;
-  for (const m of marcas) {
-    if (m.inicio_ms > inicio_ms || m.inicio_ms <= inicio_ms - JANELA_MARCA_MS) continue;
-    if (melhor === null || m.valor > melhor) melhor = m.valor;
-  }
-  return melhor;
+    return (exercicio_id) => {
+      const fila = filas.get(exercicio_id) ?? [];
+      while ((fila[0]?.inicio_ms ?? Infinity) <= inicio_ms - JANELA_MARCA_MS) fila.shift();
+      return fila[0]?.valor ?? null;
+    };
+  };
 }
 
 function cargaDaSessao(
@@ -181,18 +181,18 @@ export function montarHistorico(entrada: EntradaHistorico): Historico {
     })
     .sort((a, b) => a.inicio_ms - b.inicio_ms);
 
-  const marcas = marcasPorExercicio(ordenadas);
-  const prontas = ordenadas.map((sessao): SessaoPronta => ({
-    ...sessao,
-    em_deload: deloads.some((d) => d.aceito && sessao.inicio_ms >= d.inicio_ms && sessao.inicio_ms < d.inicio_ms + SEMANA_MS),
-    series: sessao.series.map((s) => ({
-      ...s,
-      rir_usado:
-        s.rir === null && s.tipo === 'valida'
-          ? estimarRir(s.peso_kg, s.reps, melhorMarca(marcas.get(s.exercicio_id) ?? [], sessao.inicio_ms))
-          : s.rir,
-    })),
-  }));
+  const marcasAte = criarMarcas();
+  const prontas = ordenadas.map((sessao): SessaoPronta => {
+    const marcaDe = marcasAte(sessao.inicio_ms, sessao.series);
+    return {
+      ...sessao,
+      em_deload: deloads.some((d) => d.aceito && sessao.inicio_ms >= d.inicio_ms && sessao.inicio_ms < d.inicio_ms + SEMANA_MS),
+      series: sessao.series.map((s) => ({
+        ...s,
+        rir_usado: s.rir === null && s.tipo === 'valida' ? estimarRir(s.peso_kg, s.reps, marcaDe(s.exercicio_id)) : s.rir,
+      })),
+    };
+  });
 
   const tetos = new Map(prioridades.filter((p) => !p.excluido).map((p) => [p.musculo, p.teto_sessao]));
   const cargas = new Map(

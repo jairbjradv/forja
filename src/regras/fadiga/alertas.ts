@@ -35,12 +35,12 @@ export function deloadEmAndamento(historico: Historico, agora_ms: number): boole
   return agora_ms < fimDoUltimoDeload(historico, agora_ms);
 }
 
-/** Melhor marca da quinzena caiu 2% ou mais, contra a quinzena anterior, em 60% dos exercícios. */
-function caindo(historico: Historico, musculo: GrupoMuscular, agora_ms: number): boolean {
+/** Melhor marca da quinzena caiu 2% ou mais, contra a quinzena anterior, em 60% dos exercícios. Só registros a partir de `desde_ms`. */
+function caindo(historico: Historico, musculo: GrupoMuscular, desde_ms: number, agora_ms: number): boolean {
   const recente = new Map<string, number>();
   const antes = new Map<string, number>();
   for (const r of registrosDoMusculo(historico, musculo, agora_ms)) {
-    if (r.inicio_ms <= agora_ms - 2 * QUINZENA_MS) continue;
+    if (r.inicio_ms < desde_ms || r.inicio_ms <= agora_ms - 2 * QUINZENA_MS) continue;
     const quinzena = r.inicio_ms > agora_ms - QUINZENA_MS ? recente : antes;
     quinzena.set(r.exercicio_id, Math.max(quinzena.get(r.exercicio_id) ?? 0, e1rm(r.peso_kg, r.reps, r.rir)));
   }
@@ -61,7 +61,7 @@ export function alertaDesempenho(historico: Historico, musculo: GrupoMuscular, a
   }
   if (porSessao.size === 0) return false;
   const ultimas = [...porSessao.values()].slice(-2);
-  return (ultimas.length === 2 && ultimas.every((s) => maioriaProgrediu(s) === false)) || caindo(historico, musculo, agora_ms);
+  return (ultimas.length === 2 && ultimas.every((s) => maioriaProgrediu(s) === false)) || caindo(historico, musculo, desde, agora_ms);
 }
 
 function alertaRecuperacao(sessoes: readonly SessaoPronta[]): boolean {

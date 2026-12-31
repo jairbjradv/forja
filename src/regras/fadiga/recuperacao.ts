@@ -10,6 +10,7 @@ import {
   MEIA_VIDA_FATOR_MAX,
   MEIA_VIDA_FATOR_MIN,
   MEIA_VIDA_H,
+  NOVIDADE_DIAS_MIN,
   NOVIDADE_MAX,
   NOVIDADE_MIN,
   NOVIDADE_SERIES_BASE,
@@ -82,6 +83,8 @@ export function recuperacaoDoMusculo(
   agora_ms: number,
 ): Recuperacao {
   const cargas = cargasDoMusculo(historico, musculo, agora_ms).map((c) => ({ ...c, dia: diaLocal(c.inicio_ms) }));
+  const primeira = historico.sessoes.find((s) => s.series.length > 0);
+  const primeiroDia = primeira === undefined ? 0 : diaLocal(primeira.inicio_ms);
   let acumulo = 0;
   let ultima_ms: number | null = null;
   cargas.forEach((carga, i) => {
@@ -94,8 +97,9 @@ export function recuperacaoDoMusculo(
       if (idade < 7) em7 += anterior.fadiga;
       if (idade < 28) em28 += anterior.fadiga;
     }
+    const ganho = carga.dia - primeiroDia < NOVIDADE_DIAS_MIN ? 1 : ganhoNovidade(em7, em28);
     const horas = (agora_ms - carga.ultima_ms) / HORA_MS;
-    acumulo += estimuloFadiga(carga.fadiga, ganhoNovidade(em7, em28)) * 0.5 ** (horas / meia_vida_h);
+    acumulo += estimuloFadiga(carga.fadiga, ganho) * 0.5 ** (horas / meia_vida_h);
     ultima_ms = Math.max(ultima_ms ?? carga.ultima_ms, carga.ultima_ms);
   });
   const fadiga = nivelDeFadiga(acumulo);

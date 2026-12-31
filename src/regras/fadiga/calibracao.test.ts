@@ -23,7 +23,7 @@ describe('sinal da sessão (seção 9)', () => {
   });
   it('Recuperando ou Fatigado e igual ou melhor → diminuir', () => {
     expect(sinal(par(20, 100))).toBe('diminuir');
-    expect(sinal(par(5, 102))).toBe('diminuir');
+    expect(sinal(par(8, 102))).toBe('diminuir');
     expect(sinal(par(20, 99))).toBe('neutro');
   });
   it.each([
@@ -43,6 +43,15 @@ describe('sinal da sessão (seção 9)', () => {
       { inicio: ms(7), series: [['supino', 60, 8, 1], ['triceps', 10, 10, 1]], sessao: DESCANSADO },
     ] as const;
     expect(sinalDaSessao(historico(secundario), 's2', 'triceps', 24)).toBeNull();
+  });
+  it('músculo já trabalhado em outra sessão do mesmo dia → não conta', () => {
+    const [a, b] = par(120, 80);
+    if (a === undefined || b === undefined) throw new Error('par incompleto');
+    const com = (horas: number, linha: LinhaSerie) =>
+      sinalDaSessao(historico([a, { inicio: b.inicio - horas * 3_600_000, series: [linha] }, b]), 's3', 'peito', 30);
+    expect(com(8, ['supino', 20, 10, 5])).toBeNull();
+    expect(com(8, ['extensora', 20, 10, 1])).toBe('aumentar');
+    expect(com(20, ['supino', 20, 10, 5])).toBe('aumentar'); // véspera
   });
   it('sem sessão, sem anterior ou sem o músculo → não conta', () => {
     expect(sinal([], 'x')).toBeNull();

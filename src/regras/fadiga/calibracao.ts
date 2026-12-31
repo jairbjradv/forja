@@ -1,7 +1,8 @@
 /** Ajuste da meia-vida de cada músculo pelo desempenho da própria pessoa. */
 import type { CalibracaoMusculo, GrupoMuscular, SinalCalibracao } from '../../dados/tipos';
 import { comparacoesDoMusculo } from './desempenho';
-import type { Historico } from './historico';
+import { diaLocal } from './datas';
+import { cargasDoMusculo, type Historico } from './historico';
 import { MEIA_VIDA_H, SEMANA_MS } from './parametros';
 import { limitarMeiaVida, recuperacaoDoMusculo } from './recuperacao';
 import { pesoNoMusculo } from './series';
@@ -20,7 +21,8 @@ export function calibracaoInicial(musculo: GrupoMuscular): DadosCalibracao {
 /**
  * O que a sessão diz sobre a meia-vida em uso. `neutro` = o modelo acertou;
  * null = a sessão não serve para calibrar (check-in incompleto ou ruim, Reduzir 5%,
- * deload, músculo já trabalhado antes no dia ou exercício sem vez anterior).
+ * deload, músculo já trabalhado antes no dia, nesta ou em outra sessão, ou exercício sem
+ * vez anterior nos últimos 28 dias).
  */
 export function sinalDaSessao(
   historico: Historico,
@@ -30,6 +32,12 @@ export function sinalDaSessao(
 ): SinalCalibracao | 'neutro' | null {
   const sessao = historico.sessoes.find((s) => s.id === sessao_id);
   if (sessao === undefined || (sessao.energia ?? 0) < 3 || (sessao.sono ?? 0) < 3) return null;
+
+  const dia = diaLocal(sessao.inicio_ms);
+  const jaTrabalhado = cargasDoMusculo(historico, musculo, sessao.inicio_ms).some(
+    (c) => c.sessao_id !== sessao_id && diaLocal(c.inicio_ms) === dia,
+  );
+  if (jaTrabalhado) return null;
 
   const primeira = sessao.series.find((s) => {
     const exercicio = historico.exercicios.get(s.exercicio_id);
