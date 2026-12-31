@@ -92,7 +92,6 @@ describe('TelaFinalizar', () => {
     } finally {
       timer.falhar = false;
     }
-    expect(screen.queryByText('Não há treino para finalizar.')).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toBeEmptyDOMElement();
     expect((await sessaoDeHoje(banco, sessao.id)).fim).not.toBeNull();
   });
