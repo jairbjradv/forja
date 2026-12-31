@@ -42,6 +42,13 @@ describe('montarGrafico', () => {
     expect(g?.marcas.map((m) => m.valor)).toEqual([82.4, 82.5]);
   });
 
+  it('escala inteira (repetições): marcas sem casa decimal', () => {
+    for (const valores of [[10, 11], [25, 25], [3, 13]]) {
+      const g = montarGrafico(valores.map((v, i) => ponto(`2026-12-0${String(i + 1)}`, v)), true);
+      expect(g?.marcas.every((m) => Number.isInteger(m.valor))).toBe(true);
+    }
+  });
+
   it('todos os valores zero: a escala não desce abaixo de zero', () => {
     const g = montarGrafico([ponto('2026-12-01', 0), ponto('2026-12-02', 0)]);
     expect(g?.marcas[0]?.valor).toBe(0);

@@ -34,27 +34,45 @@ export interface Registro {
 /** Quantos registros a tabela mostra antes de "Mostrar todos". */
 const REGISTROS_VISIVEIS = 20;
 
-const paraTexto = (valor: number): string => String(valor).replace('.', ',');
+/** Para o campo de texto: 2 casas, como o formulário aceita (um backup pode trazer mais). */
+const paraTexto = (valor: number): string => String(Math.round(valor * 100) / 100).replace('.', ',');
+
+/** O que está no formulário. `data` null = a pessoa não mexeu: vale o dia de hoje. */
+type Estado = Omit<Campos, 'data'> & { readonly data: string | null };
 
 /** Estado dos campos de um registro e a gravação (criar, ou corrigir se houver `id`). */
-function useFormulario(grandeza: Grandeza, inicial: Campos, id?: string) {
+function useFormulario(grandeza: Grandeza, inicial: Estado, id?: string) {
   const agora = useAgora();
   const gravar = useGravar();
-  const [campos, setCampos] = useState(inicial);
+  const [estado, setEstado] = useState(inicial);
+  const [, redesenhar] = useState(0);
+  const campos: Campos = { ...estado, data: estado.data ?? dataLocal(agora()) };
+
+  // O app pode ficar aberto de um dia para o outro: ao voltar, mostra o dia de hoje.
+  useEffect(() => {
+    const aoVoltar = (): void => {
+      redesenhar((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
+  }, []);
   const [falha, setFalha] = useState<{ readonly campo: keyof Campos | null; readonly erro: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   // Trava imediata: dois toques antes de redesenhar não gravam duas vezes.
   const gravando = useRef(false);
 
   function mudar(campo: keyof Campos, valor: string): void {
-    setCampos((atual) => ({ ...atual, [campo]: valor }));
+    setEstado((atual) => ({ ...atual, [campo]: valor }));
     setFalha(null);
   }
 
   /** Devolve o que foi gravado (com o tipo como ficou no banco), ou null se não gravou. */
   async function salvar(): Promise<{ readonly tipo: string | null } | null> {
     if (gravando.current) return null;
-    const conferido = conferirCampos(campos, grandeza, dataLocal(agora()));
+    const hoje = dataLocal(agora());
+    const conferido = conferirCampos({ ...estado, data: estado.data ?? hoje }, grandeza, hoje);
     if ('erro' in conferido) {
       setFalha(conferido);
       return null;
@@ -91,11 +109,13 @@ interface CamposProps {
   readonly grandeza: Grandeza;
   readonly campos: Campos;
   readonly invalido: keyof Campos | null | undefined;
+  /** Id da mensagem de erro, ligada ao campo inválido. */
+  readonly idErro: string;
   readonly mudar: (campo: keyof Campos, valor: string) => void;
   readonly sugestoes?: readonly string[] | undefined;
 }
 
-function CamposDoRegistro({ grandeza, campos, invalido, mudar, sugestoes }: CamposProps) {
+function CamposDoRegistro({ grandeza, campos, invalido, idErro, mudar, sugestoes }: CamposProps) {
   const agora = useAgora();
   const base = useId();
   return (
@@ -112,6 +132,7 @@ function CamposDoRegistro({ grandeza, campos, invalido, mudar, sugestoes }: Camp
             placeholder="Ex.: Cintura"
             value={campos.tipo}
             aria-invalid={invalido === 'tipo'}
+            aria-describedby={invalido === 'tipo' ? idErro : undefined}
             onChange={(evento) => {
               mudar('tipo', evento.currentTarget.value);
             }}
@@ -149,6 +170,7 @@ function CamposDoRegistro({ grandeza, campos, invalido, mudar, sugestoes }: Camp
             autoComplete="off"
             value={campos.valor}
             aria-invalid={invalido === 'valor'}
+            aria-describedby={invalido === 'valor' ? idErro : undefined}
             onChange={(evento) => {
               mudar('valor', evento.currentTarget.value);
             }}
@@ -164,6 +186,7 @@ function CamposDoRegistro({ grandeza, campos, invalido, mudar, sugestoes }: Camp
             max={dataLocal(agora())}
             value={campos.data}
             aria-invalid={invalido === 'data'}
+            aria-describedby={invalido === 'data' ? idErro : undefined}
             onChange={(evento) => {
               mudar('data', evento.currentTarget.value);
             }}
@@ -183,9 +206,9 @@ interface NovoProps {
 
 /** Formulário de um registro novo (a data já vem com hoje). */
 export function NovoRegistro({ grandeza, tipo, aoRegistrar }: NovoProps) {
-  const agora = useAgora();
+  const idErro = useId();
   const { campos, mudar, falha, ocupado, salvar } = useFormulario(grandeza, {
-    data: dataLocal(agora()),
+    data: null,
     valor: '',
     tipo: tipo?.inicial ?? null,
   });
@@ -215,13 +238,16 @@ export function NovoRegistro({ grandeza, tipo, aoRegistrar }: NovoProps) {
           grandeza={grandeza}
           campos={campos}
           invalido={falha?.campo}
+          idErro={idErro}
           mudar={(campo, valor) => {
             setStatus('');
             mudar(campo, valor);
           }}
           sugestoes={tipo?.sugestoes}
         />
-        <MensagemStatus mensagem={falha?.erro ?? status} erro={falha !== null} />
+        <div id={idErro}>
+          <MensagemStatus mensagem={falha?.erro ?? status} erro={falha !== null} />
+        </div>
         <Botao type="submit" variante="primario" bloco disabled={ocupado}>
           Registrar
         </Botao>
@@ -238,6 +264,7 @@ interface CorrigirProps {
 }
 
 function DialogoCorrigirRegistro({ grandeza, registro, onFechar, onCorrigido }: CorrigirProps) {
+  const idErro = useId();
   const { campos, mudar, falha, ocupado, salvar } = useFormulario(
     grandeza,
     { data: registro.data, valor: paraTexto(registro.valor), tipo: registro.tipo },
@@ -260,8 +287,10 @@ function DialogoCorrigirRegistro({ grandeza, registro, onFechar, onCorrigido }: 
       onCancelar={onFechar}
     >
       <div className="evo-form">
-        <CamposDoRegistro grandeza={grandeza} campos={campos} invalido={falha?.campo} mudar={mudar} />
-        <MensagemStatus mensagem={falha?.erro ?? ''} erro />
+        <CamposDoRegistro grandeza={grandeza} campos={campos} invalido={falha?.campo} idErro={idErro} mudar={mudar} />
+        <div id={idErro}>
+          <MensagemStatus mensagem={falha?.erro ?? ''} erro />
+        </div>
       </div>
     </DialogoConfirmacao>
   );
@@ -286,7 +315,9 @@ export function Historico({ grandeza, titulo, registros, aoCorrigir, aoEsvaziar 
   const [todos, setTodos] = useState(false);
   const [corrigindo, setCorrigindo] = useState<Registro | null>(null);
   const [excluindo, setExcluindo] = useState<Registro | null>(null);
-  const [excluido, setExcluido] = useState<string | null>(null);
+  // Objeto novo a cada ação: o efeito abaixo roda mesmo com o texto repetido.
+  const [aviso, setAviso] = useState<{ readonly texto: string } | null>(null);
+  const primeiraRevelada = useRef<HTMLTableCellElement>(null);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const tituloRef = useRef<HTMLHeadingElement>(null);
@@ -297,20 +328,26 @@ export function Historico({ grandeza, titulo, registros, aoCorrigir, aoEsvaziar 
   const recentes = [...registros].reverse();
   const visiveis = todos ? recentes : recentes.slice(0, REGISTROS_VISIVEIS);
   const texto = (valor: number): string => `${formatarNumero(valor)} ${grandeza.unidade}`;
-  const jaSaiu = excluido !== null && !registros.some((r) => r.id === excluido);
 
-  // A linha (e o botão que tinha o foco) sumiu: o foco vai para o título da lista.
+  // Depois de corrigir ou excluir, a linha pode mudar de lugar ou sumir com o botão que
+  // tinha o foco: ele vai para o título da lista (roda depois de o diálogo fechar).
   useEffect(() => {
-    if (jaSaiu) tituloRef.current?.focus();
-  }, [jaSaiu]);
+    if (aviso !== null) tituloRef.current?.focus();
+  }, [aviso]);
+
+  // O botão "Mostrar todos" some ao ser usado: o foco vai para a primeira linha que apareceu.
+  useEffect(() => {
+    if (todos) primeiraRevelada.current?.focus();
+  }, [todos]);
 
   async function confirmarExclusao(registro: Registro): Promise<void> {
     setOcupado(true);
     setErro('');
     try {
       await gravar((db) => excluir(db, registro.tipo === null ? 'peso_corporal' : 'medida', registro.id, agora()));
-      setExcluido(registro.id);
-      if (registros.length === 1) aoEsvaziar?.();
+      // Sem registros, quem chama pode tirar a lista da tela: o aviso fica com ele.
+      if (registros.length === 1 && aoEsvaziar !== undefined) aoEsvaziar();
+      else setAviso({ texto: 'Registro excluído.' });
     } catch (falha) {
       setErro(mensagemDoErro(falha, 'excluir o registro'));
     }
@@ -328,7 +365,7 @@ export function Historico({ grandeza, titulo, registros, aoCorrigir, aoEsvaziar 
       <h2 id={idTitulo} ref={tituloRef} tabIndex={-1} className="secao__titulo">
         {titulo}
       </h2>
-      <MensagemStatus mensagem={erro === '' ? (jaSaiu ? 'Registro excluído.' : '') : erro} erro={erro !== ''} />
+      <MensagemStatus mensagem={erro === '' ? (aviso?.texto ?? '') : erro} erro={erro !== ''} />
       {primeiro === undefined || ultimo === undefined ? (
         <p className="texto-suave">Nenhum registro ainda.</p>
       ) : (
@@ -360,15 +397,18 @@ export function Historico({ grandeza, titulo, registros, aoCorrigir, aoEsvaziar 
                 </tr>
               </thead>
               <tbody>
-                {visiveis.map((r) => (
+                {visiveis.map((r, i) => (
                   <tr key={r.id}>
-                    <th scope="row">{formatarData(r.data)}</th>
+                    <th scope="row" {...(i === REGISTROS_VISIVEIS ? { ref: primeiraRevelada, tabIndex: -1 } : {})}>
+                      {formatarData(r.data)}
+                    </th>
                     <td>{texto(r.valor)}</td>
                     <td className="evo-tabela__acoes">
                       <Botao
                         variante="texto"
-                        aria-label={`Corrigir registro de ${formatarData(r.data)}`}
+                        aria-label={`Corrigir registro de ${formatarData(r.data)}: ${texto(r.valor)}`}
                         onClick={() => {
+                          setAviso(null);
                           setCorrigindo(r);
                         }}
                       >
@@ -376,8 +416,9 @@ export function Historico({ grandeza, titulo, registros, aoCorrigir, aoEsvaziar 
                       </Botao>
                       <Botao
                         variante="texto-perigo"
-                        aria-label={`Excluir registro de ${formatarData(r.data)}`}
+                        aria-label={`Excluir registro de ${formatarData(r.data)}: ${texto(r.valor)}`}
                         onClick={() => {
+                          setAviso(null);
                           setExcluindo(r);
                         }}
                       >
@@ -412,6 +453,7 @@ export function Historico({ grandeza, titulo, registros, aoCorrigir, aoEsvaziar 
           }}
           onCorrigido={(tipo) => {
             setCorrigindo(null);
+            setAviso({ texto: 'Correção salva.' });
             aoCorrigir?.(tipo);
           }}
         />

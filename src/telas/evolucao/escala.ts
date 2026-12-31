@@ -23,26 +23,27 @@ function passoRedondo(bruto: number): number {
   return limpar(fator * potencia);
 }
 
-function marcasDoEixo(minimo: number, maximo: number): number[] {
+function marcasDoEixo(minimo: number, maximo: number, inteiro: boolean): number[] {
+  // Os rótulos têm no máximo 2 casas (passo menor que 0,1 repetiria números); repetições são inteiras.
+  const ajustar = (passo: number): number => (inteiro ? Math.ceil(passo) : Math.max(0.1, passo));
   if (minimo === maximo) {
     if (minimo === 0) return [0, 1];
-    const folga = passoRedondo(Math.max(minimo * 0.1, 1));
+    const folga = ajustar(passoRedondo(Math.max(minimo * 0.1, 1)));
     // Valores de treino e medidas nunca são negativos: a escala também não.
     return [...new Set([Math.max(0, limpar(minimo - folga)), minimo, limpar(minimo + folga)])];
   }
-  // Os rótulos têm no máximo 2 casas: passo menor que 0,1 repetiria números.
-  const passo = Math.max(0.1, passoRedondo((maximo - minimo) / 4));
+  const passo = ajustar(passoRedondo((maximo - minimo) / 4));
   const primeiro = Math.floor(minimo / passo + 1e-9);
   const ultimo = Math.ceil(maximo / passo - 1e-9);
   return Array.from({ length: ultimo - primeiro + 1 }, (_, i) => limpar((primeiro + i) * passo));
 }
 
-/** null quando não há o que desenhar. */
-export function montarGrafico(dados: readonly PontoDeDados[]): Grafico | null {
+/** null quando não há o que desenhar. `inteiro`: marcas do eixo sem casa decimal. */
+export function montarGrafico(dados: readonly PontoDeDados[], inteiro = false): Grafico | null {
   if (dados.length === 0) return null;
   const valores = dados.map((d) => d.valor);
   const instantes = dados.map((d) => d.instante);
-  const marcas = marcasDoEixo(Math.min(...valores), Math.max(...valores));
+  const marcas = marcasDoEixo(Math.min(...valores), Math.max(...valores), inteiro);
   const inicio = Math.min(...instantes);
   const duracao = Math.max(...instantes) - inicio;
   const piso = marcas[0] ?? 0;

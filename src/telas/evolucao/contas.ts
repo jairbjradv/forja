@@ -10,7 +10,7 @@ export interface TreinoDoExercicio {
   /** Data local do começo do treino, AAAA-MM-DD. */
   readonly data: string;
   readonly cargaMaxima: number;
-  /** Mais repetições feitas com a carga máxima. */
+  /** Mais repetições feitas com a carga máxima (sem carga: o máximo de repetições do treino). */
   readonly repsNaCargaMaxima: number;
   /** Soma de carga × repetições. */
   readonly volume: number;
@@ -21,7 +21,9 @@ export interface EvolucaoDoExercicio {
   readonly exercicio: Exercicio;
   /** Do mais antigo ao mais novo (nunca vazio). */
   readonly treinos: readonly TreinoDoExercicio[];
-  /** Primeira vez que a maior carga foi feita. */
+  /** Só há séries com 0 kg (peso do corpo): o que evolui são as repetições. */
+  readonly semCarga: boolean;
+  /** A maior carga; no empate, a de mais repetições (e, ainda empatado, a primeira vez). */
   readonly recordeCarga: TreinoDoExercicio;
   /** Primeira vez que o maior volume foi feito. */
   readonly recordeVolume: TreinoDoExercicio;
@@ -76,7 +78,13 @@ export function evolucaoPorExercicio(
     resultado.push({
       exercicio,
       treinos,
-      recordeCarga: treinos.reduce((melhor, t) => (t.cargaMaxima > melhor.cargaMaxima ? t : melhor)),
+      semCarga: treinos.every((t) => t.cargaMaxima === 0),
+      recordeCarga: treinos.reduce((melhor, t) =>
+        t.cargaMaxima > melhor.cargaMaxima ||
+        (t.cargaMaxima === melhor.cargaMaxima && t.repsNaCargaMaxima > melhor.repsNaCargaMaxima)
+          ? t
+          : melhor,
+      ),
       recordeVolume: treinos.reduce((melhor, t) => (t.volume > melhor.volume ? t : melhor)),
     });
   }
@@ -145,6 +153,10 @@ export function tiposDeMedida(medidas: readonly Medida[]): TipoDeMedida[] {
   return [...rotulos]
     .map(([chave, rotulo]) => ({ chave, rotulo }))
     .sort((a, b) => a.rotulo.localeCompare(b.rotulo, 'pt-BR'));
+}
+
+export function textoRepeticoes(n: number): string {
+  return n === 1 ? '1 repetição' : `${String(n)} repetições`;
 }
 
 /** "2026-12-01" vira "01/12/2026" (texto puro: sem fuso no meio). */

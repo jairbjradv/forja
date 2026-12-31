@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { App } from '../../App';
-import { criar, excluir } from '../../dados/repositorio';
+import { ProvedorDados } from '../../ui';
+import { atualizar, criar, excluir, listarAtivos } from '../../dados/repositorio';
 import { idTreinoSemente, semearTreinos } from '../../semente/treinos';
 import { iniciarSessao } from '../../sessao/sessao';
 import { bancoDeTeste } from '../../test/dados';
@@ -18,6 +19,16 @@ import { TelaPeso } from './TelaPeso';
 vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: vi.fn() }));
 
 const UPPER_A = idTreinoSemente(0);
+const SESSAO = {
+  fim: null,
+  sono: null,
+  energia: null,
+  estresse: null,
+  dor_articular: null,
+  reduzir_5: false,
+  pulou_checkin: true,
+  so_cansaco: null,
+} as const;
 const ANTES = new Date('2026-12-07T15:00:00.000Z');
 
 async function bancoComTreinos() {
@@ -58,7 +69,11 @@ describe('TelaCargaExercicio', () => {
     const user = userEvent.setup();
     const { banco, exercicio } = await bancoComTreinos();
     await renderizar(<TelaCargaExercicio exercicioId={exercicio.id} />, { banco });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Supino máquina' })).toHaveFocus();
+    const titulo = await screen.findByRole('heading', { level: 1, name: 'Supino máquina' });
+    // O foco vem num efeito, que pode rodar depois de o título aparecer.
+    await waitFor(() => {
+      expect(titulo).toHaveFocus();
+    });
     expect(
       screen.getByRole('img', { name: 'Carga máxima por treino: 2 registros, de 50 kg em 07/12/2026 a 50 kg em 14/12/2026.' }),
     ).toBeInTheDocument();
@@ -77,23 +92,7 @@ describe('TelaCargaExercicio', () => {
     const { exercicio } = await exercicioNoTreino(banco, UPPER_A, 'Remada');
     for (let dia = 1; dia <= 22; dia += 1) {
       const quando = new Date(Date.UTC(2026, 9, dia, 15));
-      const sessao = await criar(
-        banco,
-        'sessao',
-        {
-          treino_id: UPPER_A,
-          inicio: quando.toISOString(),
-          fim: null,
-          sono: null,
-          energia: null,
-          estresse: null,
-          dor_articular: null,
-          reduzir_5: false,
-          pulou_checkin: true,
-          so_cansaco: null,
-        },
-        SEGUNDA,
-      );
+      const sessao = await criar(banco, 'sessao', { ...SESSAO, treino_id: UPPER_A, inicio: quando.toISOString() }, SEGUNDA);
       await registrarSerie(banco, sessao.id, exercicio.id, 'valida', quando);
     }
     await renderizar(<TelaCargaExercicio exercicioId={exercicio.id} />, { banco });
@@ -123,7 +122,7 @@ describe('TelaPeso', () => {
     expect(within(novo).getByRole('status')).toHaveTextContent('Registro salvo.');
     expect(within(novo).getByLabelText('Peso (kg)')).toHaveValue('');
 
-    await user.click(screen.getByRole('button', { name: 'Corrigir registro de 14/12/2026' }));
+    await user.click(screen.getByRole('button', { name: /^Corrigir registro de 14\/12\/2026:/ }));
     const dialogo = screen.getByRole('dialog', { name: 'Corrigir registro' });
     const campo = within(dialogo).getByLabelText('Peso (kg)');
     expect(campo).toHaveValue('82,5');
@@ -135,11 +134,12 @@ describe('TelaPeso', () => {
     });
     expect(await screen.findByRole('img', { name: /81,2 kg/ })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Excluir registro de 14/12/2026' }));
+    await user.click(screen.getByRole('button', { name: /^Excluir registro de 14\/12\/2026:/ }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Excluir' }));
     expect(await screen.findByText('Registro excluído.')).toBeInTheDocument();
+    // O aviso sai antes de a lista recarregar.
+    expect(await screen.findByText('Nenhum registro ainda.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Histórico do peso' })).toHaveFocus();
-    expect(screen.getByText('Nenhum registro ainda.')).toBeInTheDocument();
     expect(await lerPeso(banco)).toEqual([]);
   });
 
@@ -177,7 +177,7 @@ describe('TelaPeso', () => {
     await salvarPeso(banco, { data: '2026-12-10', kg: 82 }, SEGUNDA);
     await renderizar(<TelaPeso />, { banco });
     expect(await screen.findByText(/-2 kg desde 01\/12\/2026/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Corrigir registro de 10/12/2026' }));
+    await user.click(screen.getByRole('button', { name: /^Corrigir registro de 10\/12\/2026:/ }));
     const dialogo = screen.getByRole('dialog');
     escolherData(dialogo, '2026-12-01');
     await user.click(within(dialogo).getByRole('button', { name: 'Salvar correção' }));
@@ -216,7 +216,7 @@ describe('TelaMedidas', () => {
     await salvarMedida(banco, { data: '2026-12-01', tipo: 'Cintura', valor: 90 }, SEGUNDA);
     await salvarMedida(banco, { data: '2026-12-01', tipo: 'Quadril', valor: 100 }, SEGUNDA);
     await renderizar(<TelaMedidas />, { banco });
-    await user.click(await screen.findByRole('button', { name: 'Excluir registro de 01/12/2026' }));
+    await user.click(await screen.findByRole('button', { name: /^Excluir registro de 01\/12\/2026:/ }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Excluir' }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Quadril' })).toBeInTheDocument();
     const aviso = screen.getByText('Cintura: último registro excluído.');
@@ -237,7 +237,7 @@ describe('TelaMedidas', () => {
 
     await user.type(within(novo).getByLabelText('Medida'), 'Coxa');
     await user.click(within(novo).getByRole('button', { name: 'Registrar' }));
-    await user.click(await screen.findByRole('button', { name: 'Corrigir registro de 14/12/2026' }));
+    await user.click(await screen.findByRole('button', { name: /^Corrigir registro de 14\/12\/2026:/ }));
     const dialogo = screen.getByRole('dialog');
     await user.clear(within(dialogo).getByLabelText('Medida'));
     await user.type(within(dialogo).getByLabelText('Medida'), 'Coxa esquerda');
@@ -272,5 +272,153 @@ describe('navegação', () => {
         'page',
       );
     }
+  });
+});
+
+describe('virada do dia com o app aberto', () => {
+  const AMANHA = new Date('2026-12-15T15:00:00.000Z');
+
+  async function abrirPeso() {
+    const banco = await bancoDeTeste(SEGUNDA);
+    const relogio = { agora: SEGUNDA };
+    render(
+      <ProvedorDados usar={(acao) => acao(banco)} agora={() => relogio.agora}>
+        <TelaPeso />
+      </ProvedorDados>,
+    );
+    return { banco, relogio, novo: screen.getByRole('form', { name: 'Novo registro' }) };
+  }
+
+  it('a data intocada passa a ser hoje quando o app volta à tela', async () => {
+    const { relogio, novo } = await abrirPeso();
+    expect(within(novo).getByLabelText('Data')).toHaveValue('2026-12-14');
+    relogio.agora = AMANHA;
+    fireEvent(document, new Event('visibilitychange'));
+    expect(within(novo).getByLabelText('Data')).toHaveValue('2026-12-15');
+  });
+
+  it('no envio, a data intocada é a de hoje', async () => {
+    const user = userEvent.setup();
+    const { banco, relogio, novo } = await abrirPeso();
+    await user.type(within(novo).getByLabelText('Peso (kg)'), '80');
+    relogio.agora = AMANHA;
+    await user.click(within(novo).getByRole('button', { name: 'Registrar' }));
+    await waitFor(async () => {
+      expect((await lerPeso(banco)).map((r) => r.data)).toEqual(['2026-12-15']);
+    });
+  });
+
+  it('a data escolhida pela pessoa não muda', async () => {
+    const { relogio, novo } = await abrirPeso();
+    escolherData(novo, '2026-12-10');
+    relogio.agora = AMANHA;
+    fireEvent(document, new Event('visibilitychange'));
+    expect(within(novo).getByLabelText('Data')).toHaveValue('2026-12-10');
+  });
+});
+
+describe('avisos, foco e rótulos', () => {
+  async function corrigir(user: ReturnType<typeof userEvent.setup>, campo: string, texto: string) {
+    await user.click(await screen.findByRole('button', { name: /^Corrigir registro/ }));
+    const dialogo = screen.getByRole('dialog');
+    await user.clear(within(dialogo).getByLabelText(campo));
+    await user.type(within(dialogo).getByLabelText(campo), texto);
+    await user.click(within(dialogo).getByRole('button', { name: 'Salvar correção' }));
+  }
+
+  it('anuncia "Correção salva" e deixa o foco no título da lista', async () => {
+    const user = userEvent.setup();
+    const banco = await bancoDeTeste(SEGUNDA);
+    await salvarPeso(banco, { data: '2026-12-10', kg: 82 }, SEGUNDA);
+    await renderizar(<TelaPeso />, { banco });
+    await corrigir(user, 'Peso (kg)', '81');
+    expect(await screen.findByText('Correção salva.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 2, name: 'Histórico do peso' })).toHaveFocus();
+    });
+  });
+
+  it('correção que muda o tipo anuncia e não perde o foco', async () => {
+    const user = userEvent.setup();
+    const banco = await bancoDeTeste(SEGUNDA);
+    await salvarMedida(banco, { data: '2026-12-01', tipo: 'Coxa', valor: 58 }, SEGUNDA);
+    await renderizar(<TelaMedidas />, { banco });
+    await corrigir(user, 'Medida', 'Panturrilha');
+    const titulo = await screen.findByRole('heading', { level: 2, name: 'Panturrilha' });
+    expect(screen.getByText('Correção salva.')).toBeInTheDocument();
+    expect(titulo).toHaveFocus();
+  });
+
+  it('o rótulo dos botões inclui o valor (registros repetidos após "Juntar")', async () => {
+    const banco = await bancoDeTeste(SEGUNDA);
+    await criar(banco, 'peso_corporal', { data: '2026-12-10', kg: 81 }, SEGUNDA);
+    await criar(banco, 'peso_corporal', { data: '2026-12-10', kg: 82.5 }, SEGUNDA);
+    await renderizar(<TelaPeso />, { banco });
+    expect(await screen.findByRole('button', { name: 'Corrigir registro de 10/12/2026: 81 kg' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Excluir registro de 10/12/2026: 82,5 kg' })).toBeInTheDocument();
+  });
+
+  it('valor importado com muitas casas vem arredondado e a correção não trava', async () => {
+    const user = userEvent.setup();
+    const banco = await bancoDeTeste(SEGUNDA);
+    await criar(banco, 'peso_corporal', { data: '2026-12-10', kg: 82.456789 }, SEGUNDA);
+    await renderizar(<TelaPeso />, { banco });
+    await user.click(await screen.findByRole('button', { name: /^Corrigir registro/ }));
+    const dialogo = screen.getByRole('dialog');
+    expect(within(dialogo).getByLabelText('Peso (kg)')).toHaveValue('82,46');
+    await user.click(within(dialogo).getByRole('button', { name: 'Salvar correção' }));
+    expect(await screen.findByText('Correção salva.')).toBeInTheDocument();
+    expect((await lerPeso(banco))[0]?.kg).toBe(82.46);
+  });
+
+  it('o erro fica ligado ao campo errado', async () => {
+    const user = userEvent.setup();
+    await renderizar(<TelaPeso />);
+    const novo = screen.getByRole('form', { name: 'Novo registro' });
+    const peso = within(novo).getByLabelText('Peso (kg)');
+    expect(peso).not.toHaveAttribute('aria-describedby');
+    await user.click(within(novo).getByRole('button', { name: 'Registrar' }));
+    expect(peso).toHaveAccessibleDescription(/de 20 a 400/);
+    expect(within(novo).getByLabelText('Data')).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('"Mostrar todos" leva o foco à primeira linha que apareceu', async () => {
+    const user = userEvent.setup();
+    const banco = await bancoDeTeste(SEGUNDA);
+    for (let dia = 1; dia <= 22; dia += 1) {
+      await criar(banco, 'peso_corporal', { data: `2026-11-${String(dia).padStart(2, '0')}`, kg: 80 }, SEGUNDA);
+    }
+    await renderizar(<TelaPeso />, { banco });
+    await user.click(await screen.findByRole('button', { name: 'Mostrar todos os 22 registros' }));
+    expect(screen.getByRole('rowheader', { name: '02/11/2026' })).toHaveFocus();
+  });
+
+  it('peso do corpo: repetições no gráfico, no recorde e na lista, sem carga nem volume zerados', async () => {
+    const { banco, exercicio } = await bancoComTreinos();
+    const series = await listarAtivos(banco, 'serie');
+    for (const serie of series) await atualizar(banco, 'serie', serie.id, { peso_kg: 0 }, SEGUNDA);
+    const { unmount } = await renderizar(<TelaCargaExercicio exercicioId={exercicio.id} />, { banco });
+    expect(await screen.findByRole('img', { name: /^Repetições máximas por treino: 2 registros, de 8 reps/ })).toBeInTheDocument();
+    expect(screen.getByText('Recorde de repetições')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Volume' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 kg/)).not.toBeInTheDocument();
+    unmount();
+    await renderizar(<TelaCargas />, { banco });
+    expect(await screen.findByRole('link', { name: /Recorde 8 repetições/ })).toBeInTheDocument();
+  });
+
+  it('"Mostrar todos" nos treinos também não perde o foco', async () => {
+    const user = userEvent.setup();
+    const banco = await bancoDeTeste(SEGUNDA);
+    await semearTreinos(banco, SEGUNDA);
+    const { exercicio } = await exercicioNoTreino(banco, UPPER_A, 'Remada');
+    for (let dia = 1; dia <= 21; dia += 1) {
+      const quando = new Date(Date.UTC(2026, 9, dia, 15));
+      const sessao = await criar(banco, 'sessao', { ...SESSAO, treino_id: UPPER_A, inicio: quando.toISOString() }, SEGUNDA);
+      await registrarSerie(banco, sessao.id, exercicio.id, 'valida', quando);
+    }
+    await renderizar(<TelaCargaExercicio exercicioId={exercicio.id} />, { banco });
+    await user.click(await screen.findByRole('button', { name: 'Mostrar todos os 21 treinos' }));
+    expect(screen.getByRole('rowheader', { name: '01/10/2026' })).toHaveFocus();
   });
 });

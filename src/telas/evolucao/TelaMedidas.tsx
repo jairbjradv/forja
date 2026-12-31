@@ -12,6 +12,9 @@ function Conteudo({ medidas }: { readonly medidas: readonly Medida[] }) {
   const tipos = tiposDeMedida(medidas);
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const idSelecao = useId();
+  // Muda quando a pessoa troca de lista (seletor ou registro novo): aí a lista recomeça.
+  // Uma correção que muda o tipo não mexe nisto, para o aviso e o foco continuarem.
+  const [lista, setLista] = useState(0);
   const [esvaziado, setEsvaziado] = useState<TipoDeMedida | null>(null);
   const avisoRef = useRef<HTMLDivElement>(null);
   // Sem escolha (ou se o tipo escolhido ficou sem registros): o primeiro da lista.
@@ -32,7 +35,14 @@ function Conteudo({ medidas }: { readonly medidas: readonly Medida[] }) {
 
   return (
     <>
-      <NovoRegistro grandeza={MEDIDA} tipo={{ inicial: '', sugestoes }} aoRegistrar={mostrar} />
+      <NovoRegistro
+        grandeza={MEDIDA}
+        tipo={{ inicial: '', sugestoes }}
+        aoRegistrar={(tipo) => {
+          if (tipo !== null && chaveDoTipo(tipo) !== atual?.chave) setLista((n) => n + 1);
+          mostrar(tipo);
+        }}
+      />
       <div ref={avisoRef} tabIndex={-1}>
         <MensagemStatus mensagem={sumiu ? `${esvaziado.rotulo}: último registro excluído.` : ''} />
       </div>
@@ -48,6 +58,7 @@ function Conteudo({ medidas }: { readonly medidas: readonly Medida[] }) {
               value={atual.chave}
               onChange={(evento) => {
                 setEscolhido(evento.currentTarget.value);
+                setLista((n) => n + 1);
               }}
             >
               {tipos.map((t) => (
@@ -58,7 +69,7 @@ function Conteudo({ medidas }: { readonly medidas: readonly Medida[] }) {
             </select>
           </div>
           <Historico
-            key={atual.chave}
+            key={lista}
             grandeza={MEDIDA}
             titulo={atual.rotulo}
             registros={medidas

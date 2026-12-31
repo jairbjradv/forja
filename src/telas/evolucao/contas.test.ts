@@ -111,9 +111,20 @@ describe('evolucaoPorExercicio', () => {
     expect(ev?.recordeVolume.data).toBe('2026-12-01');
   });
 
-  it('peso do corpo sem carga aparece com 0 kg', () => {
-    const [ev] = evolucaoPorExercicio(exercicios, sessoes, [serie(10, 1, 0, 12)]);
-    expect(ev?.treinos[0]).toMatchObject({ cargaMaxima: 0, repsNaCargaMaxima: 12, volume: 0 });
+  it('no empate de carga, o recorde é o de mais repetições', () => {
+    const [ev] = evolucaoPorExercicio(exercicios, sessoes, [serie(10, 1, 60, 5), serie(11, 1, 60, 8)]);
+    expect(ev?.recordeCarga).toMatchObject({ data: '2026-12-08', repsNaCargaMaxima: 8 });
+  });
+
+  it('só com 0 kg (peso do corpo) fica marcado sem carga, e o recorde é o de repetições', () => {
+    const [ev] = evolucaoPorExercicio(exercicios, sessoes, [serie(10, 1, 0, 12), serie(11, 1, 0, 15), serie(11, 1, 0, 9)]);
+    expect(ev?.semCarga).toBe(true);
+    expect(ev?.recordeCarga).toMatchObject({ data: '2026-12-08', repsNaCargaMaxima: 15 });
+  });
+
+  it('com alguma carga no histórico não é "sem carga"', () => {
+    const [ev] = evolucaoPorExercicio(exercicios, sessoes, [serie(10, 1, 0, 12), serie(11, 1, 5, 8)]);
+    expect(ev?.semCarga).toBe(false);
   });
 });
 

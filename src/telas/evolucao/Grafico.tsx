@@ -19,6 +19,8 @@ interface Props {
   readonly unidade: string;
   /** Do mais antigo ao mais novo. */
   readonly pontos: readonly PontoDoGrafico[];
+  /** Valores inteiros (repetições): eixo sem casa decimal. */
+  readonly inteiro?: boolean;
 }
 
 /**
@@ -26,8 +28,8 @@ interface Props {
  * Para o leitor de tela é uma imagem com resumo; os números um a um estão na
  * tabela que acompanha o gráfico em cada tela.
  */
-export function Grafico({ titulo, unidade, pontos }: Props) {
-  const grafico = montarGrafico(pontos);
+export function Grafico({ titulo, unidade, pontos, inteiro = false }: Props) {
+  const grafico = montarGrafico(pontos, inteiro);
   const primeiro = pontos[0];
   const ultimo = pontos.at(-1);
   if (grafico === null || primeiro === undefined || ultimo === undefined) return null;

@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CabecalhoTela, Carregando, Cartao, MensagemStatus, OpcoesRadio, useLeitura, type Opcao } from '../../ui';
-import { formatarData, formatarNumero, type EvolucaoDoExercicio } from './contas';
+import { formatarData, formatarNumero, textoRepeticoes, type EvolucaoDoExercicio } from './contas';
 import { lerEvolucao } from './dados';
 import { Grafico } from './Grafico';
 import './evolucao.css';
@@ -18,7 +18,12 @@ const TREINOS_VISIVEIS = 20;
 function Conteudo({ evolucao }: { readonly evolucao: EvolucaoDoExercicio }) {
   const [medicao, setMedicao] = useState<Medicao>('carga');
   const [todos, setTodos] = useState(false);
-  const { treinos, recordeCarga, recordeVolume } = evolucao;
+  const { treinos, semCarga, recordeCarga, recordeVolume } = evolucao;
+  const primeiraRevelada = useRef<HTMLTableCellElement>(null);
+  // O botão "Mostrar todos" some ao ser usado: o foco vai para a primeira linha que apareceu.
+  useEffect(() => {
+    if (todos) primeiraRevelada.current?.focus();
+  }, [todos]);
   const recentes = [...treinos].reverse();
   const visiveis = todos ? recentes : recentes.slice(0, TREINOS_VISIVEIS);
 
@@ -26,30 +31,45 @@ function Conteudo({ evolucao }: { readonly evolucao: EvolucaoDoExercicio }) {
     <>
       <Cartao>
         <dl className="dados-lista evo-recordes">
-          <div className="dados-lista__linha">
-            <dt>Recorde de carga</dt>
-            <dd>
-              {formatarNumero(recordeCarga.cargaMaxima)} kg × {recordeCarga.repsNaCargaMaxima} ({formatarData(recordeCarga.data)})
-            </dd>
-          </div>
-          <div className="dados-lista__linha">
-            <dt>Recorde de volume</dt>
-            <dd>
-              {formatarNumero(recordeVolume.volume)} kg ({formatarData(recordeVolume.data)})
-            </dd>
-          </div>
+          {semCarga ? (
+            <div className="dados-lista__linha">
+              <dt>Recorde de repetições</dt>
+              <dd>
+                {textoRepeticoes(recordeCarga.repsNaCargaMaxima)} ({formatarData(recordeCarga.data)})
+              </dd>
+            </div>
+          ) : (
+            <>
+              <div className="dados-lista__linha">
+                <dt>Recorde de carga</dt>
+                <dd>
+                  {formatarNumero(recordeCarga.cargaMaxima)} kg × {recordeCarga.repsNaCargaMaxima} (
+                  {formatarData(recordeCarga.data)})
+                </dd>
+              </div>
+              <div className="dados-lista__linha">
+                <dt>Recorde de volume</dt>
+                <dd>
+                  {formatarNumero(recordeVolume.volume)} kg ({formatarData(recordeVolume.data)})
+                </dd>
+              </div>
+            </>
+          )}
         </dl>
       </Cartao>
       <Cartao>
-        <OpcoesRadio legenda="Mostrar no gráfico" opcoes={OPCOES} valor={medicao} onChange={setMedicao} />
+        {!semCarga && <OpcoesRadio legenda="Mostrar no gráfico" opcoes={OPCOES} valor={medicao} onChange={setMedicao} />}
         <Grafico
-          titulo={medicao === 'carga' ? 'Carga máxima por treino' : 'Volume por treino'}
-          unidade="kg"
+          titulo={
+            semCarga ? 'Repetições máximas por treino' : medicao === 'carga' ? 'Carga máxima por treino' : 'Volume por treino'
+          }
+          unidade={semCarga ? 'reps' : 'kg'}
+          inteiro={semCarga}
           pontos={treinos.map((t) => ({
             chave: t.sessaoId,
             data: t.data,
             instante: Date.parse(t.inicio),
-            valor: medicao === 'carga' ? t.cargaMaxima : t.volume,
+            valor: semCarga ? t.repsNaCargaMaxima : medicao === 'carga' ? t.cargaMaxima : t.volume,
           }))}
         />
       </Cartao>
@@ -59,18 +79,32 @@ function Conteudo({ evolucao }: { readonly evolucao: EvolucaoDoExercicio }) {
           <thead>
             <tr>
               <th scope="col">Data</th>
-              <th scope="col">Carga máxima</th>
-              <th scope="col">Volume</th>
+              {semCarga ? (
+                <th scope="col">Repetições máximas</th>
+              ) : (
+                <>
+                  <th scope="col">Carga máxima</th>
+                  <th scope="col">Volume</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
-            {visiveis.map((t) => (
+            {visiveis.map((t, i) => (
               <tr key={t.sessaoId}>
-                <th scope="row">{formatarData(t.data)}</th>
-                <td>
-                  {formatarNumero(t.cargaMaxima)} kg × {t.repsNaCargaMaxima}
-                </td>
-                <td>{formatarNumero(t.volume)} kg</td>
+                <th scope="row" {...(i === TREINOS_VISIVEIS ? { ref: primeiraRevelada, tabIndex: -1 } : {})}>
+                  {formatarData(t.data)}
+                </th>
+                {semCarga ? (
+                  <td>{t.repsNaCargaMaxima}</td>
+                ) : (
+                  <>
+                    <td>
+                      {formatarNumero(t.cargaMaxima)} kg × {t.repsNaCargaMaxima}
+                    </td>
+                    <td>{formatarNumero(t.volume)} kg</td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
@@ -86,7 +120,7 @@ function Conteudo({ evolucao }: { readonly evolucao: EvolucaoDoExercicio }) {
             Mostrar todos os {recentes.length} treinos
           </button>
         )}
-        <p className="texto-suave">Volume: soma de carga × repetições das séries válidas do treino.</p>
+        {!semCarga && <p className="texto-suave">Volume: soma de carga × repetições das séries válidas do treino.</p>}
       </Cartao>
     </>
   );
