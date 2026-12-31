@@ -234,7 +234,7 @@ describe('TelaAdicionar: escolher e adicionar', () => {
       nome: 'Agachamento hack (máquina)',
       equipamento: 'maquina',
       estabilidade: 'alta',
-      incremento_kg: 2.5,
+      incremento_kg: 2,
       musculos_principais: ['quadriceps'],
       musculos_secundarios: ['gluteos', 'posteriores'],
     });

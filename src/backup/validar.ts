@@ -22,8 +22,10 @@ import {
   ehObjetoSimples,
   idApontado,
   instante,
+  semReferencia,
   validarRegistro,
 } from '../dados/esquema';
+import { CAMPOS_NOVOS_V2 } from '../dados/migracoes';
 import { TABELAS, type ConteudoTabelas, type NomeTabela, type RegistroBase } from '../dados/tipos';
 import {
   FORMATO_BACKUP,
@@ -46,8 +48,31 @@ export interface BackupValidado {
 /** Converte a raiz do backup da versão N para N + 1 (a chave do mapa é N). */
 export type MigracaoBackup = (raiz: Readonly<Record<string, unknown>>) => Record<string, unknown>;
 
-/** Migrações do formato do backup. Ainda não há: o formato 1 é o atual. */
-export const MIGRACOES_BACKUP: Readonly<Partial<Record<number, MigracaoBackup>>> = {};
+/**
+ * Acrescenta os campos novos (vazios) a cada registro da tabela. O arquivo ainda não foi
+ * validado: o que não for lista de objetos fica como está, para a validação recusar.
+ */
+function acrescentarCampos(registros: unknown, vazios: Readonly<Record<string, null>>): unknown {
+  if (!Array.isArray(registros)) return registros;
+  return registros.map((r: unknown) => (ehObjetoSimples(r) ? { ...vazios, ...r } : r));
+}
+
+/** Migrações do formato do backup (a chave é a versão de origem). */
+export const MIGRACOES_BACKUP: Readonly<Partial<Record<number, MigracaoBackup>>> = {
+  // 1 → 2: observações do treino e o plano de cada exercício (faixa, descanso, alternativa).
+  1: (raiz) => {
+    const tabelas = raiz.tabelas;
+    if (!ehObjetoSimples(tabelas)) return { ...raiz };
+    return {
+      ...raiz,
+      tabelas: {
+        ...tabelas,
+        treino: acrescentarCampos(tabelas.treino, CAMPOS_NOVOS_V2.treino),
+        treino_exercicio: acrescentarCampos(tabelas.treino_exercicio, CAMPOS_NOVOS_V2.treino_exercicio),
+      },
+    };
+  },
+};
 
 const CHAVES_PERIGOSAS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 const CAMPOS_RAIZ = { formato: true, versao: true, exportado_em: true, tabelas: true } as const;
@@ -229,7 +254,7 @@ function conferirReferencias(tabelas: ConteudoTabelas): void {
     const { tabela, campo, alvo } = referencia;
     const existentes = new Set(tabelas[alvo].map((r) => r.id));
     tabelas[tabela].forEach((registro, i) => {
-      if (!existentes.has(idApontado(registro, referencia))) {
+      if (!semReferencia(registro, referencia) && !existentes.has(idApontado(registro, referencia))) {
         invalido(`tabelas.${tabela}[${String(i)}].${campo}: aponta para um registro inexistente em ${alvo}`);
       }
     });

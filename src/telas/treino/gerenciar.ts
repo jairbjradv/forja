@@ -2,7 +2,8 @@
 import { aguardar, emTransacao, proximoInstante } from '../../dados/banco';
 import { MAX_REGISTROS, criarContexto, validarRegistro } from '../../dados/esquema';
 import { ErroIntegridade, RegistroNaoEncontrado } from '../../dados/repositorio';
-import type { DiaSemana, Treino, TreinoExercicio } from '../../dados/tipos';
+import type { DiaSemana, Exercicio, Treino, TreinoExercicio } from '../../dados/tipos';
+import type { PlanoExtra } from './plano';
 
 /** Outro treino ativo já usa este nome. */
 export class NomeDeTreinoEmUso extends Error {
@@ -37,12 +38,25 @@ export function chaveDoNome(nome: string): string {
     .trim();
 }
 
+/** Texto digitado → o que se grava: sem sobras nas pontas das linhas e do texto; vazio = null. */
+export function normalizarObservacao(bruto: string): string | null {
+  const limpo = bruto
+    .replace(/\r\n?/g, '\n')
+    .replace(/\t/g, ' ')
+    .replace(/^[ \u00a0]+|[ \u00a0]+$/gm, '')
+    .normalize('NFC')
+    .trim();
+  return limpo === '' ? null : limpo;
+}
+
 export interface PedidoTreino {
   /** Id do treino; ao criar, é gerado uma vez pela tela (repetir o pedido atualiza o mesmo registro). */
   readonly treinoId: string;
   readonly novo: boolean;
   readonly nome: string;
   readonly dias: readonly DiaSemana[];
+  /** Regras e lembretes; vazio = sem observação. */
+  readonly observacao?: string;
 }
 
 /** Grava (esquema, limite de registros e `atualizado_em` sempre crescente) dentro da transação. */
@@ -77,6 +91,7 @@ async function gravar(
  */
 export function salvarTreino(db: IDBDatabase, pedido: PedidoTreino, agora: Date): Promise<string> {
   const dias = [...new Set(pedido.dias)].sort((a, b) => a - b);
+  const observacao = normalizarObservacao(pedido.observacao ?? '');
   return emTransacao(db, ['treino'], 'readwrite', async (tx) => {
     const todos = await aguardar(tx.objectStore('treino').getAll() as IDBRequest<Treino[]>);
     const chave = chaveDoNome(pedido.nome);
@@ -85,9 +100,9 @@ export function salvarTreino(db: IDBDatabase, pedido: PedidoTreino, agora: Date)
     }
     const atual = todos.find((t) => t.id === pedido.treinoId);
     if (atual !== undefined && !atual.excluido) {
-      await gravar(tx, 'treino', atual.id, { ...atual, nome: pedido.nome, dias_semana: dias }, agora, atual);
+      await gravar(tx, 'treino', atual.id, { ...atual, nome: pedido.nome, dias_semana: dias, observacao }, agora, atual);
     } else if (pedido.novo && atual === undefined) {
-      await gravar(tx, 'treino', pedido.treinoId, { nome: pedido.nome, dias_semana: dias }, agora, undefined);
+      await gravar(tx, 'treino', pedido.treinoId, { nome: pedido.nome, dias_semana: dias, observacao }, agora, undefined);
     } else {
       throw new RegistroNaoEncontrado('Registro não encontrado em treino');
     }
@@ -112,5 +127,81 @@ export function excluirTreino(db: IDBDatabase, treinoId: string, agora: Date): P
         await gravar(tx, 'treino_exercicio', ligacao.id, { ...ligacao, excluido: true }, agora, ligacao);
       }
     }
+  });
+}
+
+/**
+ * Sobe (-1) ou desce (+1) um exercício na lista do treino. Renumera a `ordem` de 0 em diante e
+ * grava só o que mudou. Nas pontas, ou se a ligação não está no treino, não faz nada.
+ */
+export function moverExercicio(
+  db: IDBDatabase,
+  treinoId: string,
+  ligacaoId: string,
+  passo: -1 | 1,
+  agora: Date,
+): Promise<void> {
+  return emTransacao(db, ['treino_exercicio', 'exercicio'], 'readwrite', async (tx) => {
+    const todas = await aguardar(tx.objectStore('treino_exercicio').getAll() as IDBRequest<TreinoExercicio[]>);
+    const exercicios = await aguardar(tx.objectStore('exercicio').getAll() as IDBRequest<Exercicio[]>);
+    const visiveis = new Set(exercicios.filter((e) => !e.excluido).map((e) => e.id));
+    // Só as linhas que a tela mostra: trocar com uma invisível não mudaria nada.
+    const lista = todas
+      .filter((l) => !l.excluido && l.treino_id === treinoId && visiveis.has(l.exercicio_id))
+      .sort((a, b) => a.ordem - b.ordem || a.id.localeCompare(b.id));
+    const de = lista.findIndex((l) => l.id === ligacaoId);
+    const para = de + passo;
+    const movida = lista[de];
+    const vizinha = lista[para];
+    if (de < 0 || movida === undefined || vizinha === undefined) return;
+    lista[de] = vizinha;
+    lista[para] = movida;
+    for (const [ordem, ligacao] of lista.entries()) {
+      if (ligacao.ordem !== ordem) {
+        await gravar(tx, 'treino_exercicio', ligacao.id, { ...ligacao, ordem }, agora, ligacao);
+      }
+    }
+  });
+}
+
+/** O alternativo escolhido já é usado por este treino (como principal ou alternativa de outra linha). */
+export class AlternativaEmUso extends Error {
+  override readonly name = 'AlternativaEmUso';
+}
+
+export interface PlanoDoExercicio extends PlanoExtra {
+  readonly series_planejadas: number;
+}
+
+/**
+ * Grava o plano de um exercício no treino (parcial: só o que vier em `mudancas`), numa transação.
+ * `RegistroNaoEncontrado` se a linha não existe mais; `AlternativaEmUso` se o alternativo repete um
+ * exercício que o treino já usa.
+ */
+export function salvarPlano(
+  db: IDBDatabase,
+  ligacaoId: string,
+  mudancas: Partial<PlanoDoExercicio>,
+  agora: Date,
+): Promise<void> {
+  return emTransacao(db, ['treino_exercicio', 'exercicio'], 'readwrite', async (tx) => {
+    const todas = await aguardar(tx.objectStore('treino_exercicio').getAll() as IDBRequest<TreinoExercicio[]>);
+    const atual = todas.find((l) => l.id === ligacaoId);
+    if (atual === undefined || atual.excluido) throw new RegistroNaoEncontrado('Registro não encontrado em treino_exercicio');
+    const novo = { ...atual, ...mudancas };
+    const alternativa = novo.alternativa_id;
+    if (alternativa !== null && alternativa !== atual.alternativa_id) {
+      const repetido = todas.some(
+        (l) =>
+          !l.excluido &&
+          l.treino_id === atual.treino_id &&
+          (l.exercicio_id === alternativa || (l.id !== atual.id && l.alternativa_id === alternativa)),
+      );
+      if (repetido) throw new AlternativaEmUso(alternativa);
+      if ((await aguardar(tx.objectStore('exercicio').count(alternativa))) === 0) {
+        throw new ErroIntegridade('treino_exercicio.alternativa_id aponta para um registro inexistente em exercicio');
+      }
+    }
+    await gravar(tx, 'treino_exercicio', atual.id, novo, agora, atual);
   });
 }

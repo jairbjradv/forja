@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { gravarTimer, lerDescansoS } from '../../dados/estadoLocal';
+import { gravarTimer } from '../../dados/estadoLocal';
 import { criar, excluir } from '../../dados/repositorio';
 import type { Serie, TipoSerie } from '../../dados/tipos';
 import { iniciarTimer } from '../../regras';
@@ -22,6 +22,7 @@ import {
   useGravar,
   useLeitura,
 } from '../../ui';
+import { textoDescanso, textoPlano } from '../treino/plano';
 import { Descanso } from './Descanso';
 import {
   MAX_NAO_VALIDAS,
@@ -55,7 +56,7 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
   const gravar = useGravar();
   const idLista = useId();
   const tituloLista = useRef<HTMLHeadingElement>(null);
-  const { exercicio, sessao, hoje, sugestao, planejadas } = dados;
+  const { exercicio, sessao, hoje, sugestao, planejadas, noPar, observacao, descansoS } = dados;
 
   const [tipo, setTipo] = useState<TipoSerie>('valida');
   // O que a pessoa digitou. Sem digitar, vale o pré-preenchimento (sempre só sugestão).
@@ -123,10 +124,8 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
     const resumo = `${descreverTipoSerie(tipo)} registrada: ${descreverSerie({ peso_kg: peso, reps })} (série ${String(hoje.length + 1)} de hoje).`;
     setMensagem({ texto: resumo, erro: false });
     try {
-      // Duração configurada em Ajustes (padrão 90 s); o timer vai para o aparelho.
-      await gravar(async (db) => {
-        await gravarTimer(db, iniciarTimer(instante.getTime(), await lerDescansoS(db)));
-      });
+      // Duração deste exercício no treino, ou a dos Ajustes (padrão 90 s); o timer vai para o aparelho.
+      await gravar((db) => gravarTimer(db, iniciarTimer(instante.getTime(), descansoS)));
     } catch (falha) {
       setMensagem({ texto: `${resumo} ${mensagemDoErro(falha, 'começar o descanso')}`, erro: true });
     }
@@ -162,12 +161,20 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
         </p>
       )}
       {cargaMantida && <p className="exercicio__aviso">{AVISO_CARGA_MANTIDA}</p>}
+      {dados.subirCarga && validasFeitas === 0 && (
+        <p className="exercicio__aviso">
+          No último treino todas as séries chegaram a {String(dados.repsMax)} repetições: suba a carga (+
+          {formatarKg(exercicio.incremento_kg)} kg).
+        </p>
+      )}
+      {observacao !== null && <p className="observacao">{observacao}</p>}
       {sugestao.falhou && <p className="exercicio__aviso">{AVISO_SEM_SUGESTAO}</p>}
 
       <p className="exercicio__progresso">
         {planejadas > 0
-          ? `${String(validasFeitas)} de ${String(planejadas)} séries válidas hoje`
+          ? `${String(validasFeitas + noPar)} de ${String(planejadas)} séries válidas hoje`
           : `${String(validasFeitas)} ${validasFeitas === 1 ? 'série válida' : 'séries válidas'} hoje`}
+        {noPar > 0 && planejadas > 0 && ` (${String(noPar)} na alternativa)`}
       </p>
 
       <ListaSeries
@@ -328,7 +335,10 @@ export function TelaExercicio({ treinoId, exercicioId }: { readonly treinoId: st
       dados.planejadas > 0
         ? `meta ${String(dados.planejadas)} ${dados.planejadas === 1 ? 'série válida' : 'séries válidas'}`
         : 'sem meta de séries';
-    subtitulo = `${ROTULO_EQUIPAMENTO[dados.exercicio.equipamento]} · ${meta} · descanso ${String(dados.descansoS)} s`;
+    const faixa = textoPlano(dados.planejadas, dados.repsMin, dados.repsMax);
+    subtitulo = [ROTULO_EQUIPAMENTO[dados.exercicio.equipamento], faixa, meta, `descanso ${textoDescanso(dados.descansoS)}`]
+      .filter((parte) => parte !== '')
+      .join(' · ');
   }
 
   return (

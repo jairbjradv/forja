@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type SyntheticEvent } from 'react';
-import { ESQUEMAS, ErroValidacao, MAX_NOME, criarContexto } from '../../dados/esquema';
+import { ESQUEMAS, ErroValidacao, MAX_NOME, MAX_OBSERVACAO, criarContexto } from '../../dados/esquema';
 import { listarAtivos, obter } from '../../dados/repositorio';
 import type { DiaSemana, Treino } from '../../dados/tipos';
 import {
@@ -74,6 +74,7 @@ function Campos({ dados, aoSalvar, aoExcluir }: CamposProps) {
   const editando = dados.treino !== undefined && dados.treino !== null;
   const [nome, setNome] = useState(dados.treino?.nome ?? '');
   const [dias, setDias] = useState<ReadonlySet<DiaSemana>>(new Set(dados.treino?.dias_semana ?? []));
+  const [observacao, setObservacao] = useState(dados.treino?.observacao ?? '');
   const [erroNome, setErroNome] = useState<string | null>(null);
   const [mensagem, setMensagem] = useState({ texto: '', erro: false });
   const [ocupado, setOcupado] = useState(false);
@@ -120,6 +121,7 @@ function Campos({ dados, aoSalvar, aoExcluir }: CamposProps) {
             novo: !editando,
             nome: conferido.nome,
             dias: DIAS_NA_ORDEM.filter((d) => dias.has(d)),
+            observacao,
           },
           agora(),
         ),
@@ -128,7 +130,9 @@ function Campos({ dados, aoSalvar, aoExcluir }: CamposProps) {
     } catch (erro) {
       setOcupado(false);
       if (erro instanceof NomeDeTreinoEmUso) recusar('Já existe um treino com este nome. Escolha outro nome.');
-      else setMensagem({ texto: mensagemDoErro(erro, 'salvar o treino'), erro: true });
+      else if (erro instanceof ErroValidacao) {
+        setMensagem({ texto: 'As observações têm caracteres que não podem ser usados.', erro: true });
+      } else setMensagem({ texto: mensagemDoErro(erro, 'salvar o treino'), erro: true });
     }
   }
 
@@ -234,6 +238,25 @@ function Campos({ dados, aoSalvar, aoExcluir }: CamposProps) {
         </fieldset>
       </Cartao>
 
+      <Cartao>
+        <div className="treino-form__campo">
+          <label htmlFor={`${idBase}-obs`} className="treino-form__rotulo">
+            Regras e observações (opcional)
+          </label>
+          <textarea
+            id={`${idBase}-obs`}
+            className="treino-form__entrada treino-form__texto-longo"
+            rows={4}
+            maxLength={MAX_OBSERVACAO}
+            value={observacao}
+            placeholder="Ex.: 1 a 2 séries preparatórias antes de cada exercício pesado."
+            onChange={(evento) => {
+              setObservacao(evento.currentTarget.value);
+            }}
+          />
+        </div>
+      </Cartao>
+
       <MensagemStatus mensagem={mensagem.texto} erro={mensagem.erro} />
 
       <div className="treino-form__acoes">
@@ -286,7 +309,7 @@ interface Props {
   readonly aoExcluir: () => void;
 }
 
-/** Formulário de treino: nome (com sugestões) e dias da semana. */
+/** Formulário de treino: nome (com sugestões), dias da semana e observações. */
 export function FormularioTreino({ treinoId, aoSalvar, aoExcluir }: Props) {
   const leitura = useLeitura(`formulario-treino:${treinoId ?? 'novo'}`, (db) => lerFormulario(db, treinoId));
   // Guarda a primeira leitura: depois de salvar ou excluir o formulário não pisca nem some.

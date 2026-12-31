@@ -11,10 +11,8 @@ export function estabilidadeSugerida(equipamento: Equipamento): Estabilidade {
   return equipamento === 'maquina' || equipamento === 'polia' || equipamento === 'smith' ? 'alta' : 'media';
 }
 
-/** Passo dos botões +/−: 2,5 kg; halter 2 kg. */
-export function incrementoPadrao(equipamento: Equipamento): number {
-  return equipamento === 'halter' ? 2 : 2.5;
-}
+/** Passo dos botões +/− de um exercício novo (decisão do dono: 2 kg para todos). */
+export const INCREMENTO_PADRAO_KG = 2;
 
 /** Lê "2,5" ou "2.5"; null se não for um número entre 0,25 e 50 kg (limites do esquema). */
 export function lerIncremento(texto: string): number | null {
@@ -58,7 +56,7 @@ export function valoresDoCatalogo(entrada: EntradaCatalogo): ValoresExercicio {
     nome: nomeDoCatalogo(entrada),
     equipamento,
     estabilidade: entrada.s ?? 'media',
-    incremento: incrementoPadrao(equipamento),
+    incremento: INCREMENTO_PADRAO_KG,
     principais: [principal],
     secundarios: entrada.x.filter((m) => m !== principal),
   };

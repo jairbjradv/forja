@@ -18,11 +18,12 @@ import {
 import {
   EQUIPAMENTOS_CADASTRO,
   estabilidadeSugerida,
-  incrementoPadrao,
+  INCREMENTO_PADRAO_KG,
   lerIncremento,
   type ValoresExercicio,
 } from './conversao';
 import {
+  JaNoTreino,
   NomeEmUso,
   excluirExercicio,
   lerFormulario,
@@ -80,7 +81,7 @@ const VALORES_EM_BRANCO: ValoresExercicio = {
   nome: '',
   equipamento: 'maquina',
   estabilidade: 'alta',
-  incremento: 2.5,
+  incremento: INCREMENTO_PADRAO_KG,
   principais: [],
   secundarios: [],
 };
@@ -129,9 +130,8 @@ function Campos({ dados, inicial, treinoId, seriesIniciais, aoSalvar, aoExcluir,
   const [ocupado, setOcupado] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
 
-  // Ao trocar o equipamento, a estabilidade e o incremento acompanham a sugestão, até a pessoa mexer neles.
+  // Ao trocar o equipamento, a estabilidade acompanha a sugestão, até a pessoa mexer nela.
   const estabilidadeEscolhida = useRef(editando);
-  const incrementoEscolhido = useRef(editando);
   // Id do exercício novo, gerado uma vez: repetir o salvar (toque de novo, conexão refeita) atualiza o mesmo registro.
   const [idNovo] = useState(() => crypto.randomUUID());
 
@@ -146,7 +146,6 @@ function Campos({ dados, inicial, treinoId, seriesIniciais, aoSalvar, aoExcluir,
   function escolherEquipamento(novo: Equipamento): void {
     setEquipamento(novo);
     if (!estabilidadeEscolhida.current) setEstabilidade(estabilidadeSugerida(novo));
-    if (!incrementoEscolhido.current) setIncremento(textoDoIncremento(incrementoPadrao(novo)));
   }
 
   function marcarPrincipal(musculo: MusculoExercicio): void {
@@ -175,7 +174,7 @@ function Campos({ dados, inicial, treinoId, seriesIniciais, aoSalvar, aoExcluir,
     const encontrados: { -readonly [K in keyof Erros]: string } = {};
     if ('erro' in conferido) encontrados.nome = conferido.erro;
     if (principais.size === 0) encontrados.musculos = 'Escolha pelo menos um músculo principal.';
-    if (incrementoKg === null) encontrados.incremento = 'Informe um número entre 0,25 e 50 (por exemplo 2,5).';
+    if (incrementoKg === null) encontrados.incremento = 'Informe um número entre 0,25 e 50 (por exemplo 2).';
 
     if ('erro' in conferido || incrementoKg === null || principais.size === 0) {
       setErros(encontrados);
@@ -226,7 +225,13 @@ function Campos({ dados, inicial, treinoId, seriesIniciais, aoSalvar, aoExcluir,
       aoSalvar(salvo.id);
     } catch (erro) {
       setOcupado(false);
-      if (erro instanceof NomeEmUso) {
+      if (erro instanceof JaNoTreino) {
+        setMensagem({
+          texto:
+            'Este exercício já é alternativa em um dos treinos marcados. Desmarque o treino, ou tire a alternativa em Ajustar.',
+          erro: true,
+        });
+      } else if (erro instanceof NomeEmUso) {
         setErros({ nome: 'Já existe um exercício com este nome. Escolha outro nome.' });
         setMensagem({ texto: 'Há 1 campo para corrigir: Nome.', erro: true });
         nomeRef.current?.focus();
@@ -405,12 +410,11 @@ function Campos({ dados, inicial, treinoId, seriesIniciais, aoSalvar, aoExcluir,
             aria-invalid={erros.incremento !== undefined}
             aria-describedby={`${idIncremento}-ajuda${erros.incremento === undefined ? '' : ` ${idIncremento}-erro`}`}
             onChange={(evento) => {
-              incrementoEscolhido.current = true;
               setIncremento(evento.currentTarget.value);
             }}
           />
           <p id={`${idIncremento}-ajuda`} className="catalogo-campo__ajuda">
-            Passo dos botões + e − e do arredondamento do Reduzir 5%. Padrão 2,5 kg (halter 2 kg).
+            Passo dos botões + e − e do arredondamento do Reduzir 5%. Padrão 2 kg.
           </p>
           {erros.incremento !== undefined && (
             <p id={`${idIncremento}-erro`} className="catalogo-campo__erro">

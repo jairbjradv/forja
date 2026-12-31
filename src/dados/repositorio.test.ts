@@ -24,7 +24,7 @@ const depois = (ms: number) => new Date(AGORA.getTime() + ms);
 describe('repositório', () => {
   it('criar preenche id, atualizado_em e excluido', async () => {
     const db = await bancoDeTeste();
-    const treino = await criar(db, 'treino', { nome: 'Lower B', dias_semana: [2, 5] }, AGORA);
+    const treino = await criar(db, 'treino', { nome: 'Lower B', dias_semana: [2, 5], observacao: null }, AGORA);
     expect(treino.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(treino).toMatchObject({ atualizado_em: AGORA.toISOString(), excluido: false, nome: 'Lower B' });
     expect(await obter(db, 'treino', treino.id)).toEqual(treino);
@@ -33,8 +33,8 @@ describe('repositório', () => {
 
   it('criar valida pelo mesmo esquema do backup (e não grava o inválido)', async () => {
     const db = await bancoDeTeste();
-    await expect(criar(db, 'treino', { nome: '', dias_semana: [] })).rejects.toThrow(ErroValidacao);
-    const comExtra = { nome: 'A', dias_semana: [], extra: 1 } as unknown as { nome: string; dias_semana: [] };
+    await expect(criar(db, 'treino', { nome: '', dias_semana: [], observacao: null })).rejects.toThrow(ErroValidacao);
+    const comExtra = { nome: 'A', dias_semana: [], extra: 1 } as unknown as { nome: string; dias_semana: [], observacao: null };
     await expect(criar(db, 'treino', comExtra)).rejects.toThrow('campo desconhecido');
     expect(await listarAtivos(db, 'treino')).toEqual([]);
     db.close();
@@ -42,7 +42,7 @@ describe('repositório', () => {
 
   it('atualizar muda os campos e o atualizado_em, mantendo id', async () => {
     const db = await bancoDeTeste();
-    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [] }, AGORA);
+    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [], observacao: null }, AGORA);
     const novo = await atualizar(db, 'treino', t.id, { nome: 'Upper A' }, depois(5000));
     expect(novo).toEqual({ ...t, nome: 'Upper A', atualizado_em: depois(5000).toISOString() });
     expect(await obter(db, 'treino', t.id)).toEqual(novo);
@@ -51,7 +51,7 @@ describe('repositório', () => {
 
   it('atualizado_em nunca anda para trás, mesmo com o relógio atrasado', async () => {
     const db = await bancoDeTeste();
-    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [] }, AGORA);
+    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [], observacao: null }, AGORA);
     const novo = await atualizar(db, 'treino', t.id, { nome: 'B' }, depois(-60_000));
     expect(Date.parse(novo.atualizado_em)).toBe(AGORA.getTime() + 1);
     db.close();
@@ -59,7 +59,7 @@ describe('repositório', () => {
 
   it('relógio que voltou mais de 24 h: editar e excluir continuam possíveis', async () => {
     const db = await bancoDeTeste();
-    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [] }, AGORA);
+    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [], observacao: null }, AGORA);
     const tresDiasAntes = depois(-3 * 24 * 3_600_000);
     const editado = await atualizar(db, 'treino', t.id, { nome: 'B' }, tresDiasAntes);
     expect(editado).toMatchObject({ nome: 'B', atualizado_em: depois(1).toISOString() });
@@ -75,8 +75,8 @@ describe('repositório', () => {
 
   it('atualizar inválido não altera o registro', async () => {
     const db = await bancoDeTeste();
-    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [] }, AGORA);
-    await expect(atualizar(db, 'treino', t.id, { dias_semana: [9 as 0] })).rejects.toThrow(ErroValidacao);
+    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [], observacao: null }, AGORA);
+    await expect(atualizar(db, 'treino', t.id, { dias_semana: [9 as 0], observacao: null })).rejects.toThrow(ErroValidacao);
     expect(await obter(db, 'treino', t.id)).toEqual(t);
     db.close();
   });
@@ -94,7 +94,7 @@ describe('repositório', () => {
   it('atualizar ou excluir registro inexistente ou excluído falha', async () => {
     const db = await bancoDeTeste();
     await expect(excluir(db, 'treino', crypto.randomUUID())).rejects.toThrow(RegistroNaoEncontrado);
-    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [] });
+    const t = await criar(db, 'treino', { nome: 'A', dias_semana: [], observacao: null });
     await excluir(db, 'treino', t.id);
     await expect(atualizar(db, 'treino', t.id, { nome: 'B' })).rejects.toThrow(RegistroNaoEncontrado);
     db.close();
@@ -141,7 +141,7 @@ describe('repositório', () => {
 
   it('recusa referência para registro inexistente, ao criar e ao atualizar (nada gravado)', async () => {
     const db = await bancoDeTeste();
-    const treino = await criar(db, 'treino', { nome: 'A', dias_semana: [] }, AGORA);
+    const treino = await criar(db, 'treino', { nome: 'A', dias_semana: [], observacao: null }, AGORA);
     const sessaoDados = {
       treino_id: id(99),
       inicio: AGORA.toISOString(),
@@ -177,8 +177,8 @@ describe('repositório', () => {
       for (let i = 1; i < maximo; i++) store.put({ id: id(i), excluido: true });
       await aguardar(store.count());
     });
-    const ultimo = await criar(db, 'treino', { nome: 'Último', dias_semana: [] }, AGORA);
-    await expect(criar(db, 'treino', { nome: 'Um a mais', dias_semana: [] }, AGORA)).rejects.toThrow(
+    const ultimo = await criar(db, 'treino', { nome: 'Último', dias_semana: [], observacao: null }, AGORA);
+    await expect(criar(db, 'treino', { nome: 'Um a mais', dias_semana: [], observacao: null }, AGORA)).rejects.toThrow(
       `Limite de ${String(maximo)} registros em treino atingido (os excluídos também contam).`,
     );
     // Atualizar o que já existe continua permitido.
@@ -204,8 +204,8 @@ describe('repositório', () => {
 
   it('contarAtivos conta só os não excluídos, por tabela', async () => {
     const db = await bancoDeTeste();
-    const a = await criar(db, 'treino', { nome: 'A', dias_semana: [] });
-    await criar(db, 'treino', { nome: 'B', dias_semana: [] });
+    const a = await criar(db, 'treino', { nome: 'A', dias_semana: [], observacao: null });
+    await criar(db, 'treino', { nome: 'B', dias_semana: [], observacao: null });
     await excluir(db, 'treino', a.id);
     const contagem = await contarAtivos(db);
     expect(contagem.treino).toBe(1);

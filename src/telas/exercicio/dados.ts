@@ -1,8 +1,9 @@
 import { lerDescansoS } from '../../dados/estadoLocal';
 import { listarAtivos, obter } from '../../dados/repositorio';
 import type { Exercicio, Serie, Sessao, TipoSerie, Treino } from '../../dados/tipos';
-import { pesoSugerido, type CargaSugerida } from '../../regras';
+import { deveSubirCarga, pesoSugerido, type CargaSugerida } from '../../regras';
 import { sessaoEmAndamento } from '../../sessao/sessao';
+import { alternativasEfetivas } from '../treino/plano';
 import type { Opcao } from '../../ui';
 
 /** No máximo isto de séries de aquecimento (e de preparo) por exercício na sessão. */
@@ -55,6 +56,13 @@ export type DadosExercicio =
       readonly sessao: Sessao;
       /** Séries válidas planejadas neste treino (0 se não houver plano). */
       readonly planejadas: number;
+      /** Válidas de hoje feitas no exercício "par" (o principal ou a alternativa deste). */
+      readonly noPar: number;
+      readonly repsMin: number | null;
+      readonly repsMax: number | null;
+      readonly observacao: string | null;
+      /** No último treino todas as séries chegaram ao topo da faixa. */
+      readonly subirCarga: boolean;
       /** Séries de hoje (da sessão em andamento) deste exercício, na ordem em que foram feitas. */
       readonly hoje: readonly Serie[];
       readonly sugestao: Sugestao;
@@ -111,18 +119,22 @@ export async function lerExercicio(
   const exercicio = await obter(db, 'exercicio', exercicioId);
   if (exercicio === undefined || exercicio.excluido) return { estado: 'sem-exercicio', treino };
   const ligacoes = await listarAtivos(db, 'treino_exercicio');
-  const ligacao = ligacoes.find((l) => l.treino_id === treinoId && l.exercicio_id === exercicioId);
+  const doTreino = ligacoes.filter((l) => l.treino_id === treinoId);
+  const alternativas = alternativasEfetivas(doTreino);
+  const ligacao =
+    doTreino.find((l) => l.exercicio_id === exercicioId) ?? doTreino.find((l) => alternativas.get(l.id) === exercicioId);
   // Só se registra série de um exercício que está neste treino.
   if (ligacao === undefined) return { estado: 'fora-do-treino', treino, exercicio };
   const sessao = await sessaoEmAndamento(db, treinoId, agora);
   if (sessao === null) return { estado: 'sem-sessao', treino, exercicio };
 
-  const [sessoes, todasSeries, descansoS] = await Promise.all([
+  const [sessoes, todasSeries, descansoPadrao] = await Promise.all([
     listarAtivos(db, 'sessao'),
     listarAtivos(db, 'serie'),
     lerDescansoS(db),
   ]);
   const series = todasSeries.filter((s) => s.exercicio_id === exercicioId);
+  const par = ligacao.exercicio_id === exercicioId ? alternativas.get(ligacao.id) : ligacao.exercicio_id;
   return {
     estado: 'ok',
     treino,
@@ -131,7 +143,22 @@ export async function lerExercicio(
     planejadas: ligacao.series_planejadas,
     hoje: series.filter((s) => s.sessao_id === sessao.id).sort(porHorario),
     sugestao: calcularSugestao(exercicio, sessao, sessoes, series),
-    descansoS,
+    descansoS: ligacao.descanso_s ?? descansoPadrao,
+    noPar: todasSeries.filter((s) => s.sessao_id === sessao.id && s.exercicio_id === par && s.tipo === 'valida').length,
+    repsMin: ligacao.reps_min,
+    repsMax: ligacao.reps_max,
+    observacao: ligacao.observacao,
+    subirCarga:
+      ligacao.reps_max !== null &&
+      !sessao.reduzir_5 &&
+      deveSubirCarga({
+        exercicio_id: exercicioId,
+        sessao_atual: sessao,
+        sessoes,
+        series,
+        reps_max: ligacao.reps_max,
+        planejadas: ligacao.series_planejadas,
+      }),
   };
 }
 

@@ -586,7 +586,7 @@ describe('descanso (timer)', () => {
     await comecarTreino(banco);
     await gravarDescansoS(banco, 120);
     const { usuario } = abrir(banco, exercicio.id);
-    expect(await screen.findByText(/descanso 120 s/)).toBeInTheDocument();
+    expect(await screen.findByText(/descanso 2 min/)).toBeInTheDocument();
     await escolherRir(usuario, '2');
     await concluir(usuario);
     expect(await screen.findByText('02:00')).toBeInTheDocument();

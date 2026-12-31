@@ -29,6 +29,7 @@
  */
 import { aguardar, emTransacao, proximoInstante } from '../dados/banco';
 import { ErroValidacao, MAX_REGISTROS } from '../dados/esquema';
+import { CAMPOS_NOVOS_V2 } from '../dados/migracoes';
 import { ErroIntegridade } from '../dados/repositorio';
 import { TABELAS, type Config, type NomeTabela, type RegistroBase, type TabelaDados, type Tabelas } from '../dados/tipos';
 import { TAMANHO_MAXIMO_BYTES } from './formato';
@@ -184,6 +185,21 @@ export function substituirTudo(db: IDBDatabase, backup: BackupValidado, agora: D
   });
 }
 
+/**
+ * O arquivo do formato 1 não conhece o plano nem as observações: os `null` que a migração pôs
+ * não podem apagar o que há aqui. Valem os campos locais.
+ */
+function manterCamposLocais(tabela: TabelaDados, doArquivo: RegistroBase, atual: RegistroBase): RegistroBase {
+  if (tabela !== 'treino' && tabela !== 'treino_exercicio') return doArquivo;
+  const locais = Object.fromEntries(Object.keys(CAMPOS_NOVOS_V2[tabela]).map((campo) => [campo, Reflect.get(atual, campo)]));
+  const junto: RegistroBase = { ...doArquivo, ...locais };
+  // Se o arquivo trocou o exercício da linha justamente pelo alternativo daqui, não há alternativa.
+  const alternativa: unknown = Reflect.get(junto, 'alternativa_id');
+  return alternativa !== undefined && alternativa !== null && alternativa === Reflect.get(junto, 'exercicio_id')
+    ? { ...junto, ...{ alternativa_id: null } }
+    : junto;
+}
+
 /** Junta o backup ao que há no aparelho. Devolve quantos registros foram gravados. */
 export function juntar(db: IDBDatabase, backup: BackupValidado, agora: Date = new Date()): Promise<number> {
   const agoraIso = agora.toISOString();
@@ -196,8 +212,13 @@ export function juntar(db: IDBDatabase, backup: BackupValidado, agora: Date = ne
       const existentes = await aguardar(store.getAll() as IDBRequest<RegistroBase[]>);
       const porId = new Map(existentes.map((r) => [r.id, r]));
       for (const doArquivo of backup.tabelas[tabela]) {
-        const { registro, trocados } = limitarAoPresente(tabela, doArquivo, agoraIso);
-        const atual = porId.get(registro.id);
+        const limitado = limitarAoPresente(tabela, doArquivo, agoraIso);
+        const { trocados } = limitado;
+        const atual = porId.get(limitado.registro.id);
+        const registro =
+          atual !== undefined && backup.versao_original < 2
+            ? manterCamposLocais(tabela, limitado.registro, atual)
+            : limitado.registro;
         if (atual === undefined || (!mesmoConteudo(registro, atual, trocados) && compararVersoes(registro, atual) > 0)) {
           store.put(registro);
           gravados++;

@@ -288,7 +288,7 @@ describe('um registro por músculo', () => {
 describe('tokensPorRegistro', () => {
   it('conta um token por campo mais os itens máximos das listas', () => {
     expect(tokensPorRegistro('serie')).toBe(10);
-    expect(tokensPorRegistro('treino')).toBe(5 + 7);
+    expect(tokensPorRegistro('treino')).toBe(6 + 7);
   });
 });
 

@@ -16,6 +16,15 @@ export interface Migracao {
   aplicar(db: IDBDatabase, tx: IDBTransaction): void;
 }
 
+/**
+ * Campos que a versão 3 do banco (formato 2 do backup) acrescentou, todos vazios.
+ * Lista por extenso: não muda quando surgirem campos novos.
+ */
+export const CAMPOS_NOVOS_V2 = {
+  treino: { observacao: null },
+  treino_exercicio: { reps_min: null, reps_max: null, descanso_s: null, alternativa_id: null, observacao: null },
+} as const;
+
 export const MIGRACOES: readonly Migracao[] = [
   {
     versao: 1,
@@ -45,6 +54,21 @@ export const MIGRACOES: readonly Migracao[] = [
     aplicar(db) {
       // Fica de fora de `TABELAS`: não vai ao backup nem é apagada ao importar.
       db.createObjectStore('estado_local', { keyPath: 'chave' });
+    },
+  },
+  {
+    versao: 3,
+    descricao: 'acrescenta observações do treino e o plano de cada exercício (vazios)',
+    aplicar(_db, tx) {
+      for (const [tabela, vazios] of Object.entries(CAMPOS_NOVOS_V2)) {
+        const pedido = tx.objectStore(tabela).openCursor();
+        pedido.onsuccess = () => {
+          const cursor = pedido.result;
+          if (cursor === null) return;
+          cursor.update({ ...vazios, ...(cursor.value as object) });
+          cursor.continue();
+        };
+      }
     },
   },
 ];

@@ -4,6 +4,7 @@ import { aguardar, emTransacao, proximoInstante } from '../../dados/banco';
 import { MAX_REGISTROS, criarContexto, validarRegistro } from '../../dados/esquema';
 import { ErroIntegridade, RegistroNaoEncontrado, listarAtivos, obter } from '../../dados/repositorio';
 import type { DadosNovos, Exercicio, Tabelas, Treino, TreinoExercicio } from '../../dados/tipos';
+import { PLANO_VAZIO } from '../treino/plano';
 import { normalizar } from './busca';
 import { valoresDoCatalogo, type ValoresExercicio } from './conversao';
 
@@ -48,8 +49,19 @@ export async function lerAdicionar(db: IDBDatabase, treinoId: string): Promise<D
   return {
     treino: treino === undefined || treino.excluido ? null : treino,
     doCatalogo,
-    noTreino: new Set(ligacoes.filter((l) => l.treino_id === treinoId).map((l) => l.exercicio_id)),
+    noTreino: exerciciosDoTreino(ligacoes, treinoId),
   };
+}
+
+/** Ids dos exercícios que o treino usa: os principais e os alternativos. */
+export function exerciciosDoTreino(ligacoes: readonly TreinoExercicio[], treinoId: string): Set<string> {
+  const ids = new Set<string>();
+  for (const l of ligacoes) {
+    if (l.treino_id !== treinoId) continue;
+    ids.add(l.exercicio_id);
+    if (l.alternativa_id !== null) ids.add(l.alternativa_id);
+  }
+  return ids;
 }
 
 /** Ordem da próxima ligação no treino: depois da última. */
@@ -119,6 +131,51 @@ function dadosDoExercicio(v: ValoresExercicio): DadosNovos<'exercicio'> {
   };
 }
 
+/** O exercício cadastrado para a entrada do catálogo (reaproveitado) ou um novo, na transação. */
+async function exercicioDaEntrada(
+  tx: IDBTransaction,
+  exercicios: readonly Exercicio[],
+  entrada: EntradaCatalogo,
+  agora: Date,
+): Promise<Exercicio> {
+  const existente = exercicios.find((e) => e.catalogo_id === entrada.i);
+  if (existente !== undefined) return existente;
+  // Mesma regra do cadastro: nome de outro exercício ativo é recusado (dentro da transação).
+  const valores = valoresDoCatalogo(entrada);
+  const nome = normalizar(valores.nome);
+  if (exercicios.some((e) => normalizar(e.nome) === nome)) throw new NomeEmUso(valores.nome);
+  return gravarRegistro(tx, 'exercicio', crypto.randomUUID(), dadosDoExercicio(valores), agora);
+}
+
+/**
+ * Faz do exercício do catálogo a alternativa da linha do treino cujo principal é `principalId`.
+ * `JaNoTreino` se o treino já o usa em outro lugar.
+ */
+export function definirAlternativaDoCatalogo(
+  db: IDBDatabase,
+  entrada: EntradaCatalogo,
+  treinoId: string,
+  principalId: string,
+  agora: Date,
+): Promise<Exercicio> {
+  return emTransacao(db, TABELAS_DE_GRAVACAO, 'readwrite', async (tx) => {
+    const [exercicios, ligacoes] = await Promise.all([
+      lerTodos(tx, 'exercicio').then(ativosDe),
+      lerTodos(tx, 'treino_exercicio').then(ativosDe),
+    ]);
+    const linha = ligacoes.find((l) => l.treino_id === treinoId && l.exercicio_id === principalId);
+    if (linha === undefined) throw new RegistroNaoEncontrado('Registro não encontrado em treino_exercicio');
+    const existente = exercicios.find((e) => e.catalogo_id === entrada.i);
+    if (existente !== undefined) {
+      if (existente.id === linha.alternativa_id) return existente;
+      if (exerciciosDoTreino(ligacoes, treinoId).has(existente.id)) throw new JaNoTreino(existente.nome);
+    }
+    const exercicio = await exercicioDaEntrada(tx, exercicios, entrada, agora);
+    await gravarRegistro(tx, 'treino_exercicio', linha.id, { ...linha, alternativa_id: exercicio.id }, agora, linha);
+    return exercicio;
+  });
+}
+
 /**
  * Põe um exercício do catálogo no treino. Reaproveita o exercício já cadastrado do
  * mesmo `catalogo_id` (não duplica); senão cria. Lança `JaNoTreino` se ele já está no treino e
@@ -137,23 +194,16 @@ export function adicionarDoCatalogo(
       lerTodos(tx, 'treino_exercicio').then(ativosDe),
     ]);
     const existente = exercicios.find((e) => e.catalogo_id === entrada.i);
-    if (existente !== undefined && ligacoes.some((l) => l.treino_id === treinoId && l.exercicio_id === existente.id)) {
+    if (existente !== undefined && exerciciosDoTreino(ligacoes, treinoId).has(existente.id)) {
       throw new JaNoTreino(existente.nome);
     }
     await conferirTreino(tx, treinoId);
-    let exercicio = existente;
-    if (exercicio === undefined) {
-      // Mesma regra do cadastro: nome de outro exercício ativo é recusado (dentro da transação).
-      const valores = valoresDoCatalogo(entrada);
-      const nome = normalizar(valores.nome);
-      if (exercicios.some((e) => normalizar(e.nome) === nome)) throw new NomeEmUso(valores.nome);
-      exercicio = await gravarRegistro(tx, 'exercicio', crypto.randomUUID(), dadosDoExercicio(valores), agora);
-    }
+    const exercicio = await exercicioDaEntrada(tx, exercicios, entrada, agora);
     await gravarRegistro(
       tx,
       'treino_exercicio',
       crypto.randomUUID(),
-      { treino_id: treinoId, exercicio_id: exercicio.id, ordem: proximaOrdem(ligacoes, treinoId), series_planejadas: series },
+      { treino_id: treinoId, exercicio_id: exercicio.id, ordem: proximaOrdem(ligacoes, treinoId), series_planejadas: series, ...PLANO_VAZIO },
       agora,
     );
     return exercicio;
@@ -227,12 +277,14 @@ export function salvarExercicio(db: IDBDatabase, pedido: PedidoSalvar, agora: Da
       if (series === undefined) {
         if (existente !== undefined) await gravarRegistro(tx, 'treino_exercicio', existente.id, { ...existente, excluido: true }, agora, existente);
       } else if (existente === undefined) {
+        // Já é a alternativa de uma linha deste treino: uma linha própria contaria as séries duas vezes.
+        if (exerciciosDoTreino(ligacoes, treinoId).has(exercicio.id)) throw new JaNoTreino(exercicio.nome);
         await conferirTreino(tx, treinoId);
         await gravarRegistro(
           tx,
           'treino_exercicio',
           crypto.randomUUID(),
-          { treino_id: treinoId, exercicio_id: exercicio.id, ordem: proximaOrdem(ligacoes, treinoId), series_planejadas: series },
+          { treino_id: treinoId, exercicio_id: exercicio.id, ordem: proximaOrdem(ligacoes, treinoId), series_planejadas: series, ...PLANO_VAZIO },
           agora,
         );
       } else if (existente.series_planejadas !== series) {
@@ -253,8 +305,25 @@ export function excluirExercicio(db: IDBDatabase, exercicioId: string, agora: Da
     if (atual !== undefined && !atual.excluido) {
       await gravarRegistro(tx, 'exercicio', exercicioId, { ...atual, excluido: true }, agora, atual);
     }
-    for (const ligacao of ativosDe(await lerTodos(tx, 'treino_exercicio')).filter((l) => l.exercicio_id === exercicioId)) {
-      await gravarRegistro(tx, 'treino_exercicio', ligacao.id, { ...ligacao, excluido: true }, agora, ligacao);
+    const ligacoes = ativosDe(await lerTodos(tx, 'treino_exercicio'));
+    const ativos = new Set(ativosDe(await lerTodos(tx, 'exercicio')).map((e) => e.id));
+    for (const ligacao of ligacoes) {
+      const alternativa = ligacao.alternativa_id;
+      const promover =
+        ligacao.exercicio_id === exercicioId &&
+        alternativa !== null &&
+        ativos.has(alternativa) &&
+        !ligacoes.some((l) => l.treino_id === ligacao.treino_id && l.exercicio_id === alternativa);
+      if (promover) {
+        // "Hack ou Pêndulo" sem o Hack: o Pêndulo assume a linha, com o plano.
+        const promovida = { ...ligacao, exercicio_id: alternativa, alternativa_id: null };
+        await gravarRegistro(tx, 'treino_exercicio', ligacao.id, promovida, agora, ligacao);
+      } else if (ligacao.exercicio_id === exercicioId) {
+        await gravarRegistro(tx, 'treino_exercicio', ligacao.id, { ...ligacao, excluido: true }, agora, ligacao);
+      } else if (ligacao.alternativa_id === exercicioId) {
+        // Era só a alternativa: a linha do treino fica, sem ela.
+        await gravarRegistro(tx, 'treino_exercicio', ligacao.id, { ...ligacao, alternativa_id: null }, agora, ligacao);
+      }
     }
   });
 }

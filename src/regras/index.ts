@@ -35,6 +35,7 @@
  * - +30 s soma ao fim mantendo o início; se o timer já terminou, recomeça com novo fim = agora + 30 s.
  */
 export { TEXTO_MANTER, TEXTO_REDUZIR, deveOferecerReducao, escolhaParaReduzir5, type EscolhaEnergia } from './energia';
+export { deveSubirCarga, type EntradaProgressao } from './progressao';
 export {
   pesoSugerido,
   reduzirCincoPorCento,

@@ -10,6 +10,7 @@ describe('src/regras/index', () => {
         'TEXTO_REDUZIR',
         'adicionarTempo',
         'deveOferecerReducao',
+        'deveSubirCarga',
         'escolhaParaReduzir5',
         'fimEmMs',
         'iniciarTimer',

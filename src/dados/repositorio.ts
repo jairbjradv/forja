@@ -27,6 +27,7 @@ import {
   ehTabelaPorMusculo,
   type Contexto,
   idApontado,
+  semReferencia,
   idDoMusculo,
   validarRegistro,
 } from './esquema';
@@ -52,6 +53,7 @@ function tabelasDaGravacao(tabela: NomeTabela): NomeTabela[] {
 /** Toda referência do registro aponta para um registro existente (mesmo excluído). */
 async function conferirReferencias(tx: IDBTransaction, tabela: NomeTabela, registro: object): Promise<void> {
   for (const referencia of REFERENCIAS.filter((r) => r.tabela === tabela)) {
+    if (semReferencia(registro, referencia)) continue;
     const id = idApontado(registro, referencia);
     if ((await aguardar(tx.objectStore(referencia.alvo).count(id))) === 0) {
       throw new ErroIntegridade(`${tabela}.${referencia.campo} aponta para um registro inexistente em ${referencia.alvo}`);

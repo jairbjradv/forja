@@ -180,6 +180,9 @@ export function TelaInicio() {
         <div className="pilha">
           <CartaoDeHoje dados={leitura.dados} />
           <ListaDeTreinos dados={leitura.dados} />
+          <Link para="/volume" className="botao botao--texto">
+            Volume semanal
+          </Link>
         </div>
       )}
     </>

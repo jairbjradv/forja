@@ -14,7 +14,7 @@ import { MAX_REGISTROS, tokensPorRegistro } from '../dados/esquema';
 import { TABELAS, type ConteudoTabelas } from '../dados/tipos';
 
 export const FORMATO_BACKUP = 'forja-backup';
-export const VERSAO_BACKUP = 1;
+export const VERSAO_BACKUP = 2;
 
 export interface ArquivoBackup {
   readonly formato: typeof FORMATO_BACKUP;

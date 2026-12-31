@@ -49,7 +49,7 @@ export interface EntradaPesoSugerido {
   readonly sessoes: readonly SessaoParaPeso[];
   /** Séries conhecidas, em qualquer ordem, de qualquer exercício. */
   readonly series: readonly SerieParaPeso[];
-  /** `Exercicio.incremento_kg` (padrão 2,5 kg; halter 2 kg). */
+  /** `Exercicio.incremento_kg` (padrão 2 kg). */
   readonly incremento_kg: number;
 }
 

@@ -90,6 +90,8 @@ export interface MusculoPrioridade extends RegistroBase {
 export interface Treino extends RegistroBase {
   readonly nome: string;
   readonly dias_semana: readonly DiaSemana[];
+  /** Regras e lembretes do treino (várias linhas), ou null. */
+  readonly observacao: string | null;
 }
 
 export interface TreinoExercicio extends RegistroBase {
@@ -97,6 +99,14 @@ export interface TreinoExercicio extends RegistroBase {
   readonly exercicio_id: string;
   readonly ordem: number;
   readonly series_planejadas: number;
+  /** Faixa de repetições planejada (as duas preenchidas, ou as duas null). */
+  readonly reps_min: number | null;
+  readonly reps_max: number | null;
+  /** Descanso deste exercício neste treino; null = o dos Ajustes. */
+  readonly descanso_s: number | null;
+  /** Exercício que pode ser feito no lugar deste ("Hack ou Pêndulo"). */
+  readonly alternativa_id: string | null;
+  readonly observacao: string | null;
 }
 
 export interface Sessao extends RegistroBase {

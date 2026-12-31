@@ -1,6 +1,7 @@
 // Ajudantes dos testes de tela: exercícios nos treinos e séries nas sessões.
 import { criar } from '../dados/repositorio';
 import type { Exercicio, Serie, TipoSerie } from '../dados/tipos';
+import { PLANO_VAZIO } from '../telas/treino/plano';
 import { SEGUNDA } from './ui';
 
 /** Cria um exercício e o põe no treino (`planejadas` séries). Devolve o exercício e o id da ligação. */
@@ -27,7 +28,7 @@ export async function exercicioNoTreino(
   const ligacao = await criar(
     db,
     'treino_exercicio',
-    { treino_id: treinoId, exercicio_id: exercicio.id, ordem, series_planejadas: planejadas },
+    { treino_id: treinoId, exercicio_id: exercicio.id, ordem, series_planejadas: planejadas, ...PLANO_VAZIO },
     agora,
   );
   return { exercicio, ligacaoId: ligacao.id };

@@ -79,7 +79,7 @@ describe('analisarBackup: malformados', () => {
 
   it('versão inválida', () => {
     for (const versao of ['"1"', '0', '-1', '1.5', '1e400', 'null']) {
-      const texto = JSON.stringify(backupBruto()).replace('"versao":1', `"versao":${versao}`);
+      const texto = JSON.stringify(backupBruto()).replace(`"versao":${String(VERSAO_BACKUP)}`, `"versao":${versao}`);
       expect(erroDe(texto)).toBe('Versão do backup inválida.');
     }
   });
@@ -320,7 +320,7 @@ describe('analisarBackup: maliciosos', () => {
     const backup = analisarBackup(JSON.stringify(backupBruto()), AGORA);
     const treino = primeiro(backup.tabelas.treino);
     expect(Object.getPrototypeOf(treino)).toBe(Object.prototype);
-    expect(Object.keys(treino)).toEqual(['id', 'atualizado_em', 'excluido', 'nome', 'dias_semana']);
+    expect(Object.keys(treino)).toEqual(['id', 'atualizado_em', 'excluido', 'nome', 'dias_semana', 'observacao']);
   });
 });
 
@@ -328,6 +328,7 @@ describe('migração de backups antigos', () => {
   /** Formato 1 hipotético em que treino tinha `dias` em vez de `dias_semana`. */
   const antigo = (): string =>
     com((r) => {
+      r.versao = 1;
       for (const t of r.tabelas.treino ?? []) {
         t.dias = t.dias_semana;
         delete t.dias_semana;

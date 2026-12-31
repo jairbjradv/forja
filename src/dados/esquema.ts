@@ -215,6 +215,24 @@ export function texto(maximo: number): Validador<string> {
   };
 }
 
+/**
+ * Texto livre de várias linhas: cada linha segue as regras de `texto` (linhas
+ * vazias no meio são aceitas); o total tem de 1 a `maximo` caracteres.
+ */
+export function textoLongo(maximo: number): Validador<string> {
+  const linha = texto(maximo);
+  const tamanho = `texto deve ter de 1 a ${String(maximo)} caracteres`;
+  return (valor, caminho, ctx) => {
+    if (typeof valor !== 'string') falhar(caminho, 'esperado um texto');
+    if (valor.length > maximo * 4) falhar(caminho, tamanho);
+    const linhas = valor.split('\n').map((l) => (l === '' ? l : linha(l, caminho, ctx)));
+    const junto = linhas.join('\n');
+    if (junto.length === 0 || junto.length > maximo) falhar(caminho, tamanho);
+    if (junto.trim() !== junto) falhar(caminho, 'texto com caracteres inválidos');
+    return junto;
+  };
+}
+
 /** Identificador curto em minúsculas (ex.: tipo de sugestão). */
 export const identificador: Validador<string> = (valor, caminho) =>
   typeof valor === 'string' && RE_IDENTIFICADOR.test(valor) ? valor : falhar(caminho, 'identificador inválido');
@@ -286,6 +304,12 @@ const base: Esquema<RegistroBase> = { id: uuid, atualizado_em: instante, excluid
 
 /** Tamanho máximo de nomes (exercício, treino). */
 export const MAX_NOME = 80;
+/** Tamanho máximo de uma observação (treino ou exercício no treino). */
+export const MAX_OBSERVACAO = 1000;
+export const MAX_REPS_PLANO = 500;
+/** Limites do descanso, em segundos (os mesmos dos Ajustes). */
+export const DESCANSO_MIN_S = 15;
+export const DESCANSO_MAX_S = 600;
 
 export const ESQUEMAS: { readonly [T in NomeTabela]: Esquema<Tabelas[T]> } = {
   exercicio: {
@@ -310,6 +334,7 @@ export const ESQUEMAS: { readonly [T in NomeTabela]: Esquema<Tabelas[T]> } = {
     ...base,
     nome: texto(MAX_NOME),
     dias_semana: lista(enumeracao([0, 1, 2, 3, 4, 5, 6] as const), { maximo: 7, unica: true }),
+    observacao: ouNulo(textoLongo(MAX_OBSERVACAO)),
   },
   treino_exercicio: {
     ...base,
@@ -317,6 +342,11 @@ export const ESQUEMAS: { readonly [T in NomeTabela]: Esquema<Tabelas[T]> } = {
     exercicio_id: uuid,
     ordem: inteiro(0, 999),
     series_planejadas: inteiro(0, 20),
+    reps_min: ouNulo(inteiro(1, MAX_REPS_PLANO)),
+    reps_max: ouNulo(inteiro(1, MAX_REPS_PLANO)),
+    descanso_s: ouNulo(inteiro(DESCANSO_MIN_S, DESCANSO_MAX_S)),
+    alternativa_id: ouNulo(uuid),
+    observacao: ouNulo(textoLongo(MAX_OBSERVACAO)),
   },
   sessao: {
     ...base,
@@ -424,6 +454,15 @@ const REGRAS: { readonly [T in NomeTabela]?: Regra<Tabelas[T]> } = {
   sessao: (r, caminho) => {
     if (r.fim !== null && r.fim < r.inicio) falhar(`${caminho}.fim`, 'fim antes do início');
   },
+  treino_exercicio: (r, caminho) => {
+    if ((r.reps_min === null) !== (r.reps_max === null)) {
+      falhar(`${caminho}.reps_max`, 'a faixa precisa de mínimo e máximo');
+    }
+    if (r.reps_min !== null && r.reps_max !== null && r.reps_min > r.reps_max) {
+      falhar(`${caminho}.reps_max`, 'máximo menor que o mínimo');
+    }
+    if (r.alternativa_id === r.exercicio_id) falhar(`${caminho}.alternativa_id`, 'igual ao próprio exercício');
+  },
   musculo_prioridade: idFixoDoMusculo('musculo_prioridade'),
   calibracao_musculo: idFixoDoMusculo('calibracao_musculo'),
 };
@@ -466,12 +505,18 @@ function referencia<T extends NomeTabela>(tabela: T, campo: CampoId<Tabelas[T]> 
 export const REFERENCIAS: readonly Referencia[] = [
   referencia('treino_exercicio', 'treino_id', 'treino'),
   referencia('treino_exercicio', 'exercicio_id', 'exercicio'),
+  referencia('treino_exercicio', 'alternativa_id', 'exercicio'),
   referencia('sessao', 'treino_id', 'treino'),
   referencia('dor_checkin', 'sessao_id', 'sessao'),
   referencia('serie', 'sessao_id', 'sessao'),
   referencia('serie', 'exercicio_id', 'exercicio'),
   referencia('sugestao', 'sessao_id', 'sessao'),
 ];
+
+/** Referência opcional que está vazia (ex.: sem exercício alternativo): não há o que conferir. */
+export function semReferencia(registro: object, { campo }: Referencia): boolean {
+  return Object.hasOwn(registro, campo) && Reflect.get(registro, campo) === null;
+}
 
 /** O id para o qual o registro aponta pela referência ('' se não houver). */
 export function idApontado(registro: object, { campo }: Referencia): string {

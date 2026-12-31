@@ -10,6 +10,7 @@
  * toda leitura valida e, se o valor estiver estranho, devolve o padrão (ou nada)
  * em vez de lançar erro.
  */
+import { DESCANSO_MAX_S, DESCANSO_MIN_S } from './esquema';
 import { aguardar, concluir } from './banco';
 import type { TimerDescanso } from '../regras';
 
@@ -22,8 +23,7 @@ export const CHAVE_SEMEADO = 'semeado';
 
 /** Descanso padrão entre séries. */
 export const DESCANSO_PADRAO_S = 90;
-export const DESCANSO_MIN_S = 15;
-export const DESCANSO_MAX_S = 600;
+export { DESCANSO_MIN_S, DESCANSO_MAX_S };
 
 /** Um timer nunca passa de 24 h (descanso máximo mais muitos "+30 s"). */
 const DURACAO_MAXIMA_MS = 24 * 60 * 60 * 1000;

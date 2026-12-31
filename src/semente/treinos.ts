@@ -55,7 +55,7 @@ export async function semearTreinos(db: IDBDatabase, agora: Date = new Date()): 
       for (const [indice, treino] of TREINOS_SEMENTE.entries()) {
         const registro = validarRegistro(
           'treino',
-          { id: idTreinoSemente(indice), atualizado_em: agora.toISOString(), excluido: false, ...treino },
+          { id: idTreinoSemente(indice), atualizado_em: agora.toISOString(), excluido: false, observacao: null, ...treino },
           'treino',
           contexto,
         );

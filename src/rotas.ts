@@ -13,6 +13,9 @@ const TelaNovoExercicio = lazy(() =>
   import('./telas/catalogo/TelaNovoExercicio').then((m) => ({ default: m.TelaNovoExercicio })),
 );
 
+const TelaPlano = lazy(() => import('./telas/treino/TelaPlano').then((m) => ({ default: m.TelaPlano })));
+const TelaVolume = lazy(() => import('./telas/volume/TelaVolume').then((m) => ({ default: m.TelaVolume })));
+
 /** Tabela de rotas do app (a primeira que casar vale). `abas`: mostra a barra de abas. */
 export const ROTAS: readonly Rota[] = [
   { padrao: '/', abas: true, elemento: () => createElement(TelaInicio) },
@@ -25,6 +28,15 @@ export const ROTAS: readonly Rota[] = [
     padrao: '/treino/:treinoId/exercicio/:exercicioId',
     elemento: ({ treinoId = '', exercicioId = '' }) => createElement(TelaExercicio, { treinoId, exercicioId }),
   },
+  {
+    padrao: '/treino/:treinoId/exercicio/:exercicioId/plano',
+    elemento: ({ treinoId = '', exercicioId = '' }) => createElement(TelaPlano, { treinoId, exercicioId }),
+  },
+  {
+    padrao: '/treino/:treinoId/exercicio/:exercicioId/alternativa',
+    elemento: ({ treinoId = '', exercicioId = '' }) =>
+      createElement(TelaAdicionar, { treinoId, alternativaDe: exercicioId }),
+  },
   { padrao: '/treino/:treinoId/adicionar', elemento: ({ treinoId = '' }) => createElement(TelaAdicionar, { treinoId }) },
   { padrao: '/treino/:treinoId/novo', elemento: ({ treinoId = '' }) => createElement(TelaNovoExercicio, { treinoId }) },
   {
@@ -35,5 +47,6 @@ export const ROTAS: readonly Rota[] = [
     padrao: '/exercicio/:exercicioId/editar',
     elemento: ({ exercicioId = '' }) => createElement(TelaNovoExercicio, { exercicioId }),
   },
+  { padrao: '/volume', abas: true, elemento: () => createElement(TelaVolume) },
   { padrao: '/ajustes', abas: true, elemento: () => createElement(TelaAjustes) },
 ];

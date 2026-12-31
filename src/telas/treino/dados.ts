@@ -2,6 +2,7 @@ import { listarAtivos, obter } from '../../dados/repositorio';
 import type { Exercicio, Sessao, Treino } from '../../dados/tipos';
 import { treinoDeHoje } from '../../sessao/hoje';
 import { sessaoEmAndamento } from '../../sessao/sessao';
+import { alternativasEfetivas } from './plano';
 
 export interface ItemTreino {
   /** Id da ligação treino × exercício (é o que "remover" exclui). */
@@ -9,8 +10,14 @@ export interface ItemTreino {
   readonly exercicio: Exercicio;
   /** Séries válidas planejadas. */
   readonly planejadas: number;
-  /** Séries válidas feitas na sessão em andamento (0 sem sessão). */
+  /** Séries válidas feitas na sessão em andamento (0 sem sessão), contando a alternativa. */
   readonly feitas: number;
+  readonly repsMin: number | null;
+  readonly repsMax: number | null;
+  readonly descansoS: number | null;
+  readonly observacao: string | null;
+  /** O que pode ser feito no lugar, ou null. */
+  readonly alternativa: Exercicio | null;
 }
 
 export interface DadosTreino {
@@ -43,14 +50,23 @@ export async function lerTreino(db: IDBDatabase, treinoId: string, agora: Date):
   const ordenadas = ligacoes
     .filter((l) => l.treino_id === treinoId)
     .sort((a, b) => a.ordem - b.ordem || a.id.localeCompare(b.id));
+  const alternativas = alternativasEfetivas(ordenadas);
   for (const ligacao of ordenadas) {
     const exercicio = exercicioPorId.get(ligacao.exercicio_id);
     if (exercicio === undefined) continue; // exercício excluído: some da lista
+    const alternativa = exercicioPorId.get(alternativas.get(ligacao.id) ?? '') ?? null;
     itens.push({
       id: ligacao.id,
       exercicio,
       planejadas: ligacao.series_planejadas,
-      feitas: series.filter((s) => s.exercicio_id === exercicio.id && s.tipo === 'valida').length,
+      feitas: series.filter(
+        (s) => s.tipo === 'valida' && (s.exercicio_id === exercicio.id || s.exercicio_id === alternativa?.id),
+      ).length,
+      repsMin: ligacao.reps_min,
+      repsMax: ligacao.reps_max,
+      descansoS: ligacao.descanso_s,
+      observacao: ligacao.observacao,
+      alternativa,
     });
   }
   return { treino, itens, sessao, ehHoje: treinoDeHoje(treinos, agora)?.id === treinoId };

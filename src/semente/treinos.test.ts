@@ -77,7 +77,7 @@ describe('semearTreinos', () => {
 
   it('se já havia treinos antes da semente (ex.: importados), não cria e registra o marcador', async () => {
     const db = await bancoDeTeste();
-    await criar(db, 'treino', { nome: 'Meu treino', dias_semana: [3] }, AGORA);
+    await criar(db, 'treino', { nome: 'Meu treino', dias_semana: [3], observacao: null }, AGORA);
     expect(await semearTreinos(db, AGORA)).toBe(false);
     await excluir(db, 'treino', (await listarAtivos(db, 'treino'))[0]?.id ?? '', AGORA);
     expect(await semearTreinos(db, AGORA)).toBe(false);
@@ -87,7 +87,7 @@ describe('semearTreinos', () => {
 
   it('com treinos excluídos e sem marcador (app de antes da semente única) também não recria', async () => {
     const db = await bancoDeTeste();
-    const t = await criar(db, 'treino', { nome: 'Velho', dias_semana: [] }, AGORA);
+    const t = await criar(db, 'treino', { nome: 'Velho', dias_semana: [], observacao: null }, AGORA);
     await excluir(db, 'treino', t.id, AGORA);
     expect(await semearTreinos(db, AGORA)).toBe(false);
     db.close();

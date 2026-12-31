@@ -78,7 +78,7 @@ describe("TelaNovoExercicio: cadastro", () => {
       screen.queryByRole("button", { name: "Excluir exercício" }),
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText("Incremento de carga (kg)")).toHaveValue(
-      "2,5",
+      "2",
     );
     expect(screen.getByRole("radio", { name: "Máquina" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Alta" })).toBeChecked();
@@ -223,7 +223,7 @@ describe("TelaNovoExercicio: cadastro", () => {
     expect(incremento).toHaveValue("2");
     await usuario.click(screen.getByRole("radio", { name: "Smith" }));
     expect(screen.getByRole("radio", { name: "Alta" })).toBeChecked();
-    expect(incremento).toHaveValue("2,5");
+    expect(incremento).toHaveValue("2");
     await usuario.click(screen.getByRole("radio", { name: "Peso do corpo" }));
     expect(screen.getByRole("radio", { name: "Média" })).toBeChecked();
 
@@ -282,7 +282,7 @@ describe("TelaNovoExercicio: cadastro", () => {
       catalogo_id: null,
       equipamento: "barra",
       estabilidade: "media",
-      incremento_kg: 2.5,
+      incremento_kg: 2,
       musculos_principais: ["quadriceps", "gluteos"],
       musculos_secundarios: ["adutores"],
     });

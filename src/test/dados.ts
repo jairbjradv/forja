@@ -2,6 +2,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { abrirBanco } from '../dados/banco';
 import { idDoMusculo } from '../dados/esquema';
+import { CAMPOS_NOVOS_V2 } from '../dados/migracoes';
 import type { ConteudoTabelas } from '../dados/tipos';
 import { FORMATO_BACKUP, VERSAO_BACKUP } from '../backup/formato';
 
@@ -40,9 +41,9 @@ export function amostra(): ConteudoTabelas {
     musculo_prioridade: [
       { id: idDoMusculo('musculo_prioridade', 'peito'), atualizado_em: em, excluido: false, musculo: 'peito', nivel: 'foco', meta_semanal: 10, mvr: null, teto_sessao: 6 },
     ],
-    treino: [{ id: id(3), atualizado_em: em, excluido: false, nome: 'Upper A', dias_semana: [1, 4] }],
+    treino: [{ id: id(3), atualizado_em: em, excluido: false, nome: 'Upper A', dias_semana: [1, 4], observacao: null }],
     treino_exercicio: [
-      { id: id(4), atualizado_em: em, excluido: false, treino_id: id(3), exercicio_id: id(1), ordem: 0, series_planejadas: 3 },
+      { id: id(4), atualizado_em: em, excluido: false, treino_id: id(3), exercicio_id: id(1), ordem: 0, series_planejadas: 3, ...CAMPOS_NOVOS_V2.treino_exercicio },
     ],
     sessao: [
       {

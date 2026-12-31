@@ -26,6 +26,9 @@ import {
   type DadosTreino,
   type ItemTreino,
 } from "./dados";
+import { moverExercicio } from "./gerenciar";
+import { textoDescanso, textoPlano } from "./plano";
+import "./treino-form.css";
 
 function textoSeries(item: ItemTreino): string {
   const equipamento = ROTULO_EQUIPAMENTO[item.exercicio.equipamento];
@@ -43,43 +46,85 @@ function estadoDoItem(item: ItemTreino): { classe: string; rotulo: string } {
 interface LinhaProps {
   readonly item: ItemTreino;
   readonly treinoId: string;
+  readonly primeiro: boolean;
+  readonly ultimo: boolean;
+  readonly onMover: (item: ItemTreino, passo: -1 | 1) => void;
   readonly onRemover: (item: ItemTreino) => void;
 }
 
-function LinhaExercicio({ item, treinoId, onRemover }: LinhaProps) {
+function LinhaExercicio({ item, treinoId, primeiro, ultimo, onMover, onRemover }: LinhaProps) {
   const estado = estadoDoItem(item);
-  const corpo = (
-    <>
-      <span className={`marca marca--${estado.classe}`} aria-hidden="true">
-        {estado.classe === "concluido" ? "✓" : ""}
-      </span>
-      <span className="item-exercicio__texto">
-        <span className="item-exercicio__nome">{item.exercicio.nome}</span>
-        <span className="item-exercicio__detalhe">
-          {textoSeries(item)}
-          {estado.rotulo !== "" && ` · ${estado.rotulo}`}
-        </span>
-      </span>
-    </>
-  );
+  const base = `/treino/${segmento(treinoId)}/exercicio`;
+  const plano = [
+    textoPlano(item.planejadas, item.repsMin, item.repsMax),
+    item.descansoS === null ? "" : `descanso ${textoDescanso(item.descansoS)}`,
+  ]
+    .filter((parte) => parte !== "")
+    .join(" · ");
+  const nome = item.exercicio.nome;
   return (
-    <li className="item-exercicio">
+    <li className="item-exercicio item-exercicio--plano">
       {/* Sempre abre o exercício; sem sessão, a própria tela do exercício leva ao check-in. */}
-      <Link
-        para={`/treino/${segmento(treinoId)}/exercicio/${segmento(item.exercicio.id)}`}
-        className="item-exercicio__principal"
-      >
-        {corpo}
+      <Link para={`${base}/${segmento(item.exercicio.id)}`} className="item-exercicio__principal">
+        <span className={`marca marca--${estado.classe}`} aria-hidden="true">
+          {estado.classe === "concluido" ? "✓" : ""}
+        </span>
+        <span className="item-exercicio__texto">
+          <span className="item-exercicio__nome">{nome}</span>
+          <span className="item-exercicio__detalhe">
+            {textoSeries(item)}
+            {estado.rotulo !== "" && ` · ${estado.rotulo}`}
+          </span>
+          {plano !== "" && <span className="item-exercicio__detalhe">{plano}</span>}
+        </span>
       </Link>
-      <Botao
-        variante="texto-perigo"
-        aria-label={`Remover ${item.exercicio.nome} do treino`}
-        onClick={() => {
-          onRemover(item);
-        }}
-      >
-        Remover
-      </Botao>
+      {item.alternativa !== null && (
+        <Link para={`${base}/${segmento(item.alternativa.id)}`} className="item-exercicio__alternativa">
+          ou {item.alternativa.nome}
+        </Link>
+      )}
+      {item.observacao !== null && <p className="observacao item-exercicio__observacao">{item.observacao}</p>}
+      <div className="item-exercicio__acoes">
+        {/* aria-disabled: nas pontas o botão continua focável (o foco não se perde ao mover). */}
+        <Botao
+          variante="texto"
+          aria-label={`Subir ${nome}`}
+          aria-disabled={primeiro}
+          onClick={() => {
+            if (!primeiro) onMover(item, -1);
+          }}
+        >
+          ↑
+        </Botao>
+        <Botao
+          variante="texto"
+          aria-label={`Descer ${nome}`}
+          aria-disabled={ultimo}
+          onClick={() => {
+            if (!ultimo) onMover(item, 1);
+          }}
+        >
+          ↓
+        </Botao>
+        <Botao
+          variante="texto"
+          aria-label={`Ajustar ${nome} no treino`}
+          onClick={() => {
+            navegar(`${base}/${segmento(item.exercicio.id)}/plano`);
+          }}
+        >
+          Ajustar
+        </Botao>
+        <Botao
+          variante="texto-perigo"
+          aria-label={`Remover ${nome} do treino`}
+          onClick={() => {
+            onRemover(item);
+          }}
+        >
+          Remover
+        </Botao>
+      </div>
     </li>
   );
 }
@@ -128,6 +173,19 @@ function ConteudoTreino({
       });
     } finally {
       setOcupado(false);
+    }
+  }
+
+  async function mover(item: ItemTreino, passo: -1 | 1): Promise<void> {
+    try {
+      await gravar((db) => moverExercicio(db, treinoId, item.id, passo, agora()));
+      const posicao = itens.findIndex((i) => i.id === item.id) + passo + 1;
+      setMensagem({
+        texto: `${item.exercicio.nome} agora é o ${String(posicao)}º de ${String(itens.length)}.`,
+        erro: false,
+      });
+    } catch (erro) {
+      setMensagem({ texto: mensagemDoErro(erro, "mudar a ordem"), erro: true });
     }
   }
 
@@ -194,11 +252,16 @@ function ConteudoTreino({
           </p>
         ) : (
           <ul className="lista-cartoes">
-            {itens.map((item) => (
+            {itens.map((item, posicao) => (
               <LinhaExercicio
                 key={item.id}
                 item={item}
                 treinoId={treinoId}
+                primeiro={posicao === 0}
+                ultimo={posicao === itens.length - 1}
+                onMover={(movido, passo) => {
+                  void mover(movido, passo);
+                }}
                 onRemover={setRemovendo}
               />
             ))}
@@ -322,9 +385,14 @@ export function TelaTreino({ treinoId }: { readonly treinoId: string }) {
       )}
       {dados !== null && treino !== null && (
         <>
+          {treino.observacao !== null && (
+            <Cartao>
+              <p className="observacao">{treino.observacao}</p>
+            </Cartao>
+          )}
           <ConteudoTreino dados={dados} treinoId={treinoId} />
           <Link para={`/treino/${segmento(treinoId)}/editar`} className="botao botao--texto">
-            Editar nome e dias
+            Editar nome, dias e observações
           </Link>
         </>
       )}

@@ -75,7 +75,7 @@ describe('compararVersoes', () => {
 describe('Substituir tudo', () => {
   it('apaga o que havia e carrega o backup, mantendo a config deste aparelho', async () => {
     const db = await bancoDeTeste();
-    const antigo = await criar(db, 'treino', { nome: 'Antigo', dias_semana: [] }, AGORA);
+    const antigo = await criar(db, 'treino', { nome: 'Antigo', dias_semana: [], observacao: null }, AGORA);
     const configAntes = await lerConfig(db);
 
     const gravados = await substituirTudo(db, backupDe(), AGORA);
@@ -141,7 +141,7 @@ describe('Substituir tudo', () => {
 describe('Juntar', () => {
   it('soma o que só existe em um dos lados', async () => {
     const db = await bancoDeTeste();
-    const local = await criar(db, 'treino', { nome: 'Só aqui', dias_semana: [] }, AGORA);
+    const local = await criar(db, 'treino', { nome: 'Só aqui', dias_semana: [], observacao: null }, AGORA);
     const gravados = await juntar(db, backupDe());
     expect(gravados).toBe(12);
     const treinos = await listarAtivos(db, 'treino');
@@ -311,7 +311,7 @@ describe('Juntar', () => {
 
   it('recusa sem gravar nada se alguma tabela passar do limite (existentes + ids novos)', async () => {
     const db = await bancoDeTeste();
-    const treino = (n: number): Treino => ({ id: id(n), atualizado_em: '2026-12-01T10:00:00.000Z', excluido: false, nome: `T${String(n)}`, dias_semana: [] });
+    const treino = (n: number): Treino => ({ id: id(n), atualizado_em: '2026-12-01T10:00:00.000Z', excluido: false, nome: `T${String(n)}`, dias_semana: [], observacao: null });
     const locais = Array.from({ length: 150 }, (_, i) => treino(1000 + i));
     await emTransacao(db, 'treino', 'readwrite', async (tx) => {
       for (const t of locais) await aguardar(tx.objectStore('treino').put(t));

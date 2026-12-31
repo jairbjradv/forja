@@ -12,6 +12,7 @@ const treino = (n: number, nome: string, dias: DiaSemana[]): Treino => ({
   excluido: false,
   nome,
   dias_semana: dias,
+  observacao: null,
 });
 
 // Datas locais (TZ America/Sao_Paulo): 14/12/2026 é segunda; 12/12 é sábado; 13/12 é domingo.
@@ -102,7 +103,7 @@ describe('treinoDaAba', () => {
   it('sem treino com dia marcado cai no primeiro da lista', async () => {
     const db = await bancoDeTeste();
     await semearTreinos(db, AGORA);
-    for (const t of await listarAtivos(db, 'treino')) await atualizar(db, 'treino', t.id, { dias_semana: [] }, AGORA);
+    for (const t of await listarAtivos(db, 'treino')) await atualizar(db, 'treino', t.id, { dias_semana: [], observacao: null }, AGORA);
     expect(await treinoDaAba(db, segunda)).not.toBeNull();
   });
 });

@@ -71,7 +71,7 @@ const status = () => screen.getByRole('status');
 async function encherTreinos(banco: IDBDatabase, n: number, primeiroId = 1000): Promise<void> {
   await emTransacao(banco, 'treino', 'readwrite', async (tx) => {
     for (let i = 0; i < n; i++) {
-      const treino = { id: id(primeiroId + i), atualizado_em: '2026-12-01T10:00:00.000Z', excluido: false, nome: 'T', dias_semana: [] };
+      const treino = { id: id(primeiroId + i), atualizado_em: '2026-12-01T10:00:00.000Z', excluido: false, nome: 'T', dias_semana: [], observacao: null };
       await aguardar(tx.objectStore('treino').put(treino));
     }
   });
@@ -250,8 +250,8 @@ describe('SecaoBackup: importar', () => {
 
   it('Substituir tudo pede confirmação com as contagens do aparelho e do arquivo', async () => {
     const { usuario, banco } = await montar();
-    await criar(banco, 'treino', { nome: 'Antigo 1', dias_semana: [] });
-    await criar(banco, 'treino', { nome: 'Antigo 2', dias_semana: [] });
+    await criar(banco, 'treino', { nome: 'Antigo 1', dias_semana: [], observacao: null });
+    await criar(banco, 'treino', { nome: 'Antigo 2', dias_semana: [], observacao: null });
     await escolher(usuario, JSON.stringify(backupBruto()));
     await usuario.click(await livre('Substituir tudo'));
 
@@ -277,7 +277,7 @@ describe('SecaoBackup: importar', () => {
 
   it('Voltar na confirmação não apaga nada e volta ao resumo', async () => {
     const { usuario, banco } = await montar();
-    await criar(banco, 'treino', { nome: 'Antigo', dias_semana: [] });
+    await criar(banco, 'treino', { nome: 'Antigo', dias_semana: [], observacao: null });
     await escolher(usuario, JSON.stringify(backupBruto()));
     await usuario.click(await livre('Substituir tudo'));
     await usuario.click(await livre('Voltar'));

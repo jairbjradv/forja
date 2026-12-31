@@ -21,7 +21,14 @@ import {
 } from '../../ui';
 import { RESULTADOS_POR_VEZ, buscar, criarIndice, type ItemIndice } from './busca';
 import { valoresDoCatalogo } from './conversao';
-import { JaNoTreino, NomeEmUso, adicionarDoCatalogo, lerAdicionar, type DadosAdicionar } from './dados';
+import {
+  JaNoTreino,
+  NomeEmUso,
+  adicionarDoCatalogo,
+  definirAlternativaDoCatalogo,
+  lerAdicionar,
+  type DadosAdicionar,
+} from './dados';
 import { FormularioExercicio } from './FormularioExercicio';
 import { REGIOES, ROTULO_REGIAO, type Regiao } from './regioes';
 import './catalogo.css';
@@ -56,9 +63,11 @@ interface BuscaProps {
   readonly doCatalogo: DadosAdicionar['doCatalogo'];
   readonly campoRef: RefObject<HTMLInputElement | null>;
   readonly onEscolher: (entrada: EntradaCatalogo) => void;
+  /** Falso ao escolher alternativa: criar exercício novo poria uma linha a mais no treino. */
+  readonly podeCriar: boolean;
 }
 
-function BuscaCatalogo({ indice, treinoId, noTreino, doCatalogo, campoRef, onEscolher }: BuscaProps) {
+function BuscaCatalogo({ indice, treinoId, noTreino, doCatalogo, campoRef, onEscolher, podeCriar }: BuscaProps) {
   const idCampo = useId();
   const [termo, setTermo] = useState('');
   const [regiao, setRegiao] = useState<Regiao | null>(null);
@@ -162,10 +171,12 @@ function BuscaCatalogo({ indice, treinoId, noTreino, doCatalogo, campoRef, onEsc
         </Botao>
       )}
 
-      <Link para={`/treino/${segmento(treinoId)}/novo`} className="catalogo-criar-novo">
-        <span className="catalogo-criar-novo__titulo">Não achou? Criar exercício novo</span>
-        <span className="catalogo-criar-novo__detalhe">Você preenche nome e músculos</span>
-      </Link>
+      {podeCriar && (
+        <Link para={`/treino/${segmento(treinoId)}/novo`} className="catalogo-criar-novo">
+          <span className="catalogo-criar-novo__titulo">Não achou? Criar exercício novo</span>
+          <span className="catalogo-criar-novo__detalhe">Você preenche nome e músculos</span>
+        </Link>
+      )}
     </div>
   );
 }
@@ -276,8 +287,82 @@ function PainelEscolha({
   );
 }
 
+interface PainelAlternativaProps {
+  readonly entrada: EntradaCatalogo;
+  readonly treinoId: string;
+  readonly principalId: string;
+  readonly jaNoTreino: boolean;
+  readonly onCancelar: () => void;
+}
+
+function PainelAlternativa({ entrada, treinoId, principalId, jaNoTreino, onCancelar }: PainelAlternativaProps) {
+  const agora = useAgora();
+  const gravar = useGravar();
+  const idTitulo = useId();
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [mensagem, setMensagem] = useState({ texto: '', erro: false });
+
+  useEffect(() => {
+    titulo.current?.focus({ preventScroll: true });
+  }, []);
+
+  async function usar(): Promise<void> {
+    setOcupado(true);
+    try {
+      await gravar((db) => definirAlternativaDoCatalogo(db, entrada, treinoId, principalId, agora()));
+      navegar(`/treino/${segmento(treinoId)}`, { substituir: true });
+    } catch (erro) {
+      setOcupado(false);
+      setMensagem({
+        texto:
+          erro instanceof JaNoTreino
+            ? `${entrada.p} já está neste treino.`
+            : erro instanceof NomeEmUso
+              ? 'Já existe um exercício seu com este nome. Escolha-o na lista "Alternativa (ou)".'
+              : mensagemDoErro(erro, 'escolher a alternativa'),
+        erro: true,
+      });
+    }
+  }
+
+  return (
+    <Cartao como="section" aria-labelledby={idTitulo}>
+      <div className="catalogo-painel">
+        <h2 id={idTitulo} ref={titulo} tabIndex={-1} className="catalogo-painel__titulo">
+          {entrada.p}
+        </h2>
+        <p className="catalogo-painel__detalhe">{detalhe(entrada)}</p>
+        {jaNoTreino && <p className="texto-aviso">Este exercício já está no treino.</p>}
+        <MensagemStatus mensagem={mensagem.texto} erro={mensagem.erro} />
+        <div className="catalogo-painel__acoes">
+          <Botao
+            variante="primario"
+            bloco
+            disabled={ocupado || jaNoTreino}
+            onClick={() => {
+              void usar();
+            }}
+          >
+            Usar como alternativa
+          </Botao>
+          <Botao variante="texto" bloco disabled={ocupado} onClick={onCancelar}>
+            Escolher outro
+          </Botao>
+        </div>
+      </div>
+    </Cartao>
+  );
+}
+
+interface TelaAdicionarProps {
+  readonly treinoId: string;
+  /** Presente = escolher a alternativa do exercício principal com este id (e não adicionar). */
+  readonly alternativaDe?: string;
+}
+
 /** Busca no catálogo, escolha das séries e "Ajustar" (cadastro com os dados do catálogo). */
-export function TelaAdicionar({ treinoId }: { readonly treinoId: string }) {
+export function TelaAdicionar({ treinoId, alternativaDe }: TelaAdicionarProps) {
   const leitura = useLeitura(`adicionar:${treinoId}`, (db) => lerAdicionar(db, treinoId));
   const [catalogo, setCatalogo] = useState<EstadoCatalogo>({ estado: 'carregando' });
   const [tentativa, setTentativa] = useState(0);
@@ -317,7 +402,9 @@ export function TelaAdicionar({ treinoId }: { readonly treinoId: string }) {
   return (
     <>
       <CabecalhoTela
-        titulo={ajustando ? 'Ajustar exercício' : 'Adicionar exercício'}
+        titulo={
+          alternativaDe !== undefined ? 'Escolher alternativa' : ajustando ? 'Ajustar exercício' : 'Adicionar exercício'
+        }
         voltarPara={caminhoTreino}
         voltarRotulo={treino?.nome ?? 'Treino'}
         {...(treino === null ? {} : { subtitulo: `Para ${treino.nome}` })}
@@ -345,9 +432,11 @@ export function TelaAdicionar({ treinoId }: { readonly treinoId: string }) {
               >
                 Tentar de novo
               </Botao>
-              <Link para={`${caminhoTreino}/novo`} className="botao">
-                Criar exercício novo
-              </Link>
+              {alternativaDe === undefined && (
+                <Link para={`${caminhoTreino}/novo`} className="botao">
+                  Criar exercício novo
+                </Link>
+              )}
             </div>
           )}
           {catalogo.estado === 'pronto' && (
@@ -359,10 +448,21 @@ export function TelaAdicionar({ treinoId }: { readonly treinoId: string }) {
                 doCatalogo={dados.doCatalogo}
                 campoRef={campoBusca}
                 onEscolher={setEscolhida}
+                podeCriar={alternativaDe === undefined}
               />
             </div>
           )}
-          {escolhida !== null && !ajustando && (
+          {escolhida !== null && alternativaDe !== undefined && (
+            <PainelAlternativa
+              key={escolhida.i}
+              entrada={escolhida}
+              treinoId={treinoId}
+              principalId={alternativaDe}
+              jaNoTreino={jaEstaNoTreino(dados, escolhida)}
+              onCancelar={voltarParaBusca}
+            />
+          )}
+          {escolhida !== null && alternativaDe === undefined && !ajustando && (
             <PainelEscolha
               key={escolhida.i}
               entrada={escolhida}

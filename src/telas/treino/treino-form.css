@@ -139,3 +139,66 @@
   flex-direction: column;
   gap: 0.5rem;
 }
+
+.treino-form__texto-longo {
+  resize: vertical;
+}
+
+select.treino-form__entrada {
+  appearance: auto;
+}
+
+.treino-form__lado-a-lado {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.treino-form__campo + .botao {
+  margin-top: 0.75rem;
+}
+
+.observacao {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--cor-texto-suave);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.item-exercicio.item-exercicio--plano {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+
+.item-exercicio__alternativa {
+  display: flex;
+  align-items: center;
+  min-height: var(--alvo-minimo);
+  padding: 0 0.75rem 0 3rem;
+  font-weight: 600;
+  color: var(--cor-texto);
+  overflow-wrap: anywhere;
+}
+
+.item-exercicio__observacao {
+  padding: 0 0.75rem 0 3rem;
+}
+
+.item-exercicio__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.item-exercicio__acoes .botao {
+  min-width: var(--alvo-minimo);
+  text-decoration: none;
+}
+
+.item-exercicio__acoes [aria-disabled='true'] {
+  color: var(--cor-desabilitado-texto);
+}

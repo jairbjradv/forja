@@ -3,7 +3,7 @@ import { carregarCatalogo } from '../../catalogo/carregar';
 import type { EntradaCatalogo } from '../../catalogo/converter';
 import { MAX_NOME, criarContexto, validarRegistro } from '../../dados/esquema';
 import { buscar, criarIndice, normalizar } from './busca';
-import { estabilidadeSugerida, incrementoPadrao, nomeDoCatalogo, valoresDoCatalogo } from './conversao';
+import { INCREMENTO_PADRAO_KG, estabilidadeSugerida, nomeDoCatalogo, valoresDoCatalogo } from './conversao';
 import { regiaoDoMusculo } from './regioes';
 
 function entrada(extra: Partial<EntradaCatalogo> = {}): EntradaCatalogo {
@@ -51,8 +51,7 @@ describe('sugestões do cadastro', () => {
       'media',
       'media',
     ]);
-    expect(incrementoPadrao('halter')).toBe(2);
-    expect(incrementoPadrao('barra')).toBe(2.5);
+    expect(INCREMENTO_PADRAO_KG).toBe(2);
   });
 });
 
