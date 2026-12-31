@@ -1,10 +1,13 @@
 export {
   LIMITE_EM_ANDAMENTO_MS,
   comecarTreino,
+  descartarSessao,
   ehEmAndamento,
   finalizarSessao,
   iniciarSessao,
   sessaoEmAndamento,
+  sessaoPendente,
+  ultimasSeries,
   type DadosIniciarSessao,
   type RespostasFinais,
 } from './sessao';

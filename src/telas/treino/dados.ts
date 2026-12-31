@@ -3,7 +3,7 @@ import type { Exercicio, Sessao, Treino } from '../../dados/tipos';
 import { lerRecuperacao } from '../../recuperacao/leitura';
 import { seriesNoDeload } from '../../regras/fadiga';
 import { treinoDeHoje } from '../../sessao/hoje';
-import { sessaoEmAndamento } from '../../sessao/sessao';
+import { sessaoEmAndamento, sessaoPendente } from '../../sessao/sessao';
 import { alternativasEfetivas } from './plano';
 
 export interface ItemTreino {
@@ -27,6 +27,10 @@ export interface DadosTreino {
   readonly treino: Treino | null;
   readonly itens: readonly ItemTreino[];
   readonly sessao: Sessao | null;
+  /** Sessão vencida com séries, sem finalizar (só quando não há outra em andamento). */
+  readonly pendente: Sessao | null;
+  /** Séries registradas na sessão, de qualquer tipo. */
+  readonly seriesNaSessao: number;
   readonly ehHoje: boolean;
 }
 
@@ -35,16 +39,26 @@ export function concluido(item: Pick<ItemTreino, 'planejadas' | 'feitas'>): bool
   return item.planejadas > 0 && item.feitas >= item.planejadas;
 }
 
-export async function lerTreino(db: IDBDatabase, treinoId: string, agora: Date): Promise<DadosTreino> {
+/** `incluirPendente` (tela de finalizar): sem sessão em andamento, usa a que ficou sem finalizar. */
+export async function lerTreino(
+  db: IDBDatabase,
+  treinoId: string,
+  agora: Date,
+  incluirPendente = false,
+): Promise<DadosTreino> {
   const treino = await obter(db, 'treino', treinoId);
-  if (treino === undefined || treino.excluido) return { treino: null, itens: [], sessao: null, ehHoje: false };
+  if (treino === undefined || treino.excluido) {
+    return { treino: null, itens: [], sessao: null, pendente: null, seriesNaSessao: 0, ehHoje: false };
+  }
 
-  const [ligacoes, exercicios, treinos, sessao] = await Promise.all([
+  const [ligacoes, exercicios, treinos, emAndamento] = await Promise.all([
     listarAtivos(db, 'treino_exercicio'),
     listarAtivos(db, 'exercicio'),
     listarAtivos(db, 'treino'),
     sessaoEmAndamento(db, treinoId, agora),
   ]);
+  const pendente = emAndamento === null ? await sessaoPendente(db, treinoId, agora) : null;
+  const sessao = emAndamento ?? (incluirPendente ? pendente : null);
   const series = sessao === null ? [] : (await listarAtivos(db, 'serie')).filter((s) => s.sessao_id === sessao.id);
   const exercicioPorId = new Map(exercicios.map((e) => [e.id, e]));
   const historico = sessao === null ? null : (await lerRecuperacao(db)).historico;
@@ -73,5 +87,6 @@ export async function lerTreino(db: IDBDatabase, treinoId: string, agora: Date):
       alternativa,
     });
   }
-  return { treino, itens, sessao, ehHoje: treinoDeHoje(treinos, agora)?.id === treinoId };
+  const ehHoje = treinoDeHoje(treinos, agora)?.id === treinoId;
+  return { treino, itens, sessao, pendente, seriesNaSessao: series.length, ehHoje };
 }

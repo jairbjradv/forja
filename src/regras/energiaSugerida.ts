@@ -1,6 +1,6 @@
 /**
  * Nota de energia sugerida ao finalizar o treino: compara cada exercício com a última vez
- * que o mesmo treino foi feito. Só sugestão: a pessoa confirma, muda ou apaga.
+ * que o mesmo treino foi feito. Só sugestão: a tela não marca nada, a pessoa usa ou escolhe outra.
  */
 import type { Nota, Serie, Sessao } from '../dados/tipos';
 

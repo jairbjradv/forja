@@ -1,7 +1,8 @@
 import { lerDescansoS } from '../../dados/estadoLocal';
 import { listarAtivos, obter } from '../../dados/repositorio';
-import type { Exercicio, GrupoMuscular, Serie, Sessao, TipoSerie, Treino } from '../../dados/tipos';
+import type { DorCheckin, Exercicio, GrupoMuscular, Serie, Sessao, TipoSerie, Treino } from '../../dados/tipos';
 import { lerRecuperacao, type Recuperacao } from '../../recuperacao/leitura';
+import { musculosDoloridos } from '../../recuperacao/treinados';
 import { deveSubirCarga, pesoSugerido, type CargaSugerida } from '../../regras';
 import {
   prioridadeDe,
@@ -62,13 +63,17 @@ export interface AvisosDoTreino {
   readonly queda: QuedaNoExercicio | null;
   /** A sessão está numa semana leve (deload) aceita. */
   readonly semanaLeve: boolean;
+  /** Músculos principais do exercício com dor forte no último treino deles. */
+  readonly doloridos: readonly GrupoMuscular[];
 }
 
 export function avisosDoTreino(
-  { historico, musculo_prioridade }: Recuperacao,
-  sessaoId: string,
+  { historico, musculo_prioridade, sessao, serie, exercicio: exercicios }: Recuperacao,
+  dores: readonly DorCheckin[],
+  atual: Sessao,
   exercicio: Pick<Exercicio, 'id' | 'musculos_principais'>,
 ): AvisosDoTreino {
+  const sessaoId = atual.id;
   const musculos = exercicio.musculos_principais.flatMap((musculo) => {
     if (historico === null || musculo === 'outros') return [];
     return [{ musculo, ...resumoNoTreino(historico, sessaoId, prioridadeDe(musculo, musculo_prioridade)) }];
@@ -78,6 +83,14 @@ export function avisosDoTreino(
     principais: new Set(musculos.flatMap((m) => m.serie_principal_id ?? [])),
     queda: historico === null ? null : quedaNoExercicio(historico, sessaoId, exercicio.id),
     semanaLeve: historico?.sessoes.find((s) => s.id === sessaoId)?.em_deload === true,
+    doloridos: musculosDoloridos({
+      atual,
+      musculos: exercicio.musculos_principais.filter((m) => m !== 'outros'),
+      sessoes: sessao,
+      series: serie,
+      exercicios,
+      dores,
+    }),
   };
 }
 
@@ -172,7 +185,8 @@ export async function lerExercicio(
     lerDescansoS(db),
   ]);
   const series = todasSeries.filter((s) => s.exercicio_id === exercicioId);
-  const avisos = avisosDoTreino(await lerRecuperacao(db), sessao.id, exercicio);
+  const [recuperacao, dores] = await Promise.all([lerRecuperacao(db), listarAtivos(db, 'dor_checkin')]);
+  const avisos = avisosDoTreino(recuperacao, dores, sessao, exercicio);
   const par = ligacao.exercicio_id === exercicioId ? alternativas.get(ligacao.id) : ligacao.exercicio_id;
   return {
     estado: 'ok',

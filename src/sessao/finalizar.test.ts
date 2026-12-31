@@ -1,14 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { listarAtivos, obter } from '../dados/repositorio';
+import { RegistroNaoEncontrado, criar, listarAtivos, obter } from '../dados/repositorio';
+import { lerRecuperacao } from '../recuperacao/leitura';
 import { SEM_RESPOSTAS, dia, sessaoFeita } from '../test/recuperacao';
 import { UPPER_A, bancoComExercicio, gravarBruto, registrar } from '../test/sessaoExercicio';
-import { comecarTreino, finalizarSessao } from './sessao';
+import {
+  comecarTreino,
+  descartarSessao,
+  finalizarSessao,
+  sessaoEmAndamento,
+  sessaoPendente,
+  ultimasSeries,
+} from './sessao';
 
+/** Sessão aberta às 12 h de 14/12, com uma série feita no mesmo horário. */
 async function emAndamento() {
   const { banco, exercicio } = await bancoComExercicio();
   const sessao = await comecarTreino(banco, UPPER_A, dia(14));
+  await registrar(banco, sessao.id, exercicio.id, { peso: 50, reps: 10, em: dia(14) });
   return { banco, exercicio, sessao };
 }
+
+const horas = (h: number): Date => new Date(dia(14).getTime() + h * 3_600_000);
 
 describe('comecarTreino', () => {
   it('abre a sessão sem check-in nem Reduzir', async () => {
@@ -79,5 +91,99 @@ describe('finalizarSessao com respostas', () => {
     const fim = await finalizarSessao(banco, sessao.id, dia(14), { ...SEM_RESPOSTAS, energia: 3, sono: 3 });
     expect(fim).toMatchObject({ energia: 3, sono: 3 });
     expect(await listarAtivos(banco, 'calibracao_musculo')).toHaveLength(0);
+  });
+});
+
+describe('12 h contadas da última série', () => {
+  it('ultimasSeries ignora séries excluídas e datas inválidas', () => {
+    const serie = (feita_em: string, excluido = false) => ({ sessao_id: 's', feita_em, excluido });
+    const ultimas = ultimasSeries([
+      serie(horas(2).toISOString()),
+      serie(horas(1).toISOString()),
+      serie(horas(9).toISOString(), true),
+      serie('lixo'),
+    ]);
+    expect(ultimas.get('s')).toBe(horas(2).getTime());
+    expect(ultimasSeries([serie('lixo')]).size).toBe(0);
+  });
+
+  it('com série recente a sessão continua em andamento e é retomada', async () => {
+    const { banco, exercicio, sessao } = await emAndamento();
+    await registrar(banco, sessao.id, exercicio.id, { peso: 50, reps: 10, em: horas(3) });
+    expect((await sessaoEmAndamento(banco, UPPER_A, horas(14)))?.id).toBe(sessao.id);
+    expect((await comecarTreino(banco, UPPER_A, horas(14))).id).toBe(sessao.id);
+    expect(await sessaoPendente(banco, UPPER_A, horas(14))).toBeNull();
+    expect(await sessaoEmAndamento(banco, UPPER_A, horas(15))).toBeNull();
+  });
+
+  it('vencida com séries: fica pendente e finaliza com o fim na última série', async () => {
+    const { banco, sessao } = await emAndamento();
+    expect((await sessaoPendente(banco, UPPER_A, horas(20)))?.id).toBe(sessao.id);
+    const fim = await finalizarSessao(banco, sessao.id, horas(20), { ...SEM_RESPOSTAS, energia: 4 });
+    expect(fim).toMatchObject({ fim: horas(0).toISOString(), energia: 4 });
+    expect(await sessaoPendente(banco, UPPER_A, horas(20))).toBeNull();
+  });
+});
+
+describe('sessão sem série', () => {
+  async function vazia() {
+    const { banco } = await bancoComExercicio();
+    return { banco, sessao: await comecarTreino(banco, UPPER_A, dia(14)) };
+  }
+
+  it('finalizar descarta: não vira treino feito nem guarda respostas', async () => {
+    const { banco, sessao } = await vazia();
+    await finalizarSessao(banco, sessao.id, horas(1), { ...SEM_RESPOSTAS, dores: [{ musculo: 'peito', nota: 4 }] });
+    expect(await obter(banco, 'sessao', sessao.id)).toMatchObject({ excluido: true, fim: null });
+    expect(await listarAtivos(banco, 'dor_checkin')).toHaveLength(0);
+  });
+
+  it('descartar exclui; repetir não dá erro; não fica pendente', async () => {
+    const { banco, sessao } = await vazia();
+    expect(await sessaoPendente(banco, UPPER_A, horas(20))).toBeNull();
+    await descartarSessao(banco, sessao.id, horas(1));
+    await expect(descartarSessao(banco, sessao.id, horas(1))).resolves.toMatchObject({ excluido: true });
+  });
+
+  it('descartar não toca em sessão com série', async () => {
+    const { banco, sessao } = await emAndamento();
+    await descartarSessao(banco, sessao.id, horas(1));
+    expect(await obter(banco, 'sessao', sessao.id)).toMatchObject({ excluido: false });
+    await expect(descartarSessao(banco, 'nao-existe', horas(1))).rejects.toThrow(RegistroNaoEncontrado);
+  });
+
+  it('semana leve aceita vale mesmo que a sessão do aceite seja descartada', async () => {
+    const { banco, sessao } = await vazia();
+    await criar(banco, 'sugestao', { sessao_id: sessao.id, musculo: null, tipo: 'deload', aceita: true }, dia(14));
+    await descartarSessao(banco, sessao.id, horas(1));
+    const nova = await comecarTreino(banco, UPPER_A, horas(2));
+    const { historico } = await lerRecuperacao(banco);
+    expect(historico?.sessoes.find((s) => s.id === nova.id)?.em_deload).toBe(true);
+  });
+});
+
+describe('MVR no topo da faixa', () => {
+  /** Duas semanas com 12 séries úteis (o máximo de Desenvolvimento) e progresso. */
+  async function noTopo(energia: 4 | 2) {
+    const { banco, exercicio } = await bancoComExercicio();
+    await sessaoFeita(banco, exercicio.id, { em: dia(2), series: 12, peso: 50 });
+    await sessaoFeita(banco, exercicio.id, {
+      em: dia(9),
+      series: 12,
+      peso: 52.5,
+      respostas: { energia, dor_articular: 1 },
+    });
+    await sessaoFeita(banco, exercicio.id, { em: dia(14), peso: 52.5 });
+    return banco;
+  }
+
+  it('finalizar registra o MVR e mantém a meta', async () => {
+    expect(await listarAtivos(await noTopo(4), 'musculo_prioridade')).toMatchObject([
+      { musculo: 'peito', meta_semanal: 8, mvr: 12 },
+    ]);
+  });
+
+  it('com energia baixa na semana não há topo a registrar', async () => {
+    expect(await listarAtivos(await noTopo(2), 'musculo_prioridade')).toHaveLength(0);
   });
 });

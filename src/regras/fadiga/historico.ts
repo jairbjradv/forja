@@ -172,11 +172,13 @@ export function montarHistorico(entrada: EntradaHistorico): Historico {
     }))
     .sort((a, b) => a.inicio_ms - b.inicio_ms || porId(a.id, b.id));
 
-  const inicios = new Map(ordenadas.map((s) => [s.id, s.inicio_ms]));
+  // Com as descartadas: a semana leve aceita vale mesmo que a sessão do aceite não tenha virado treino.
+  const inicios = new Map(sessoes.map((s) => [s.id, Date.parse(s.inicio)]));
   const deloads = sugestoes
     .flatMap((s): DeloadRespondido[] => {
       const inicio_ms = inicios.get(s.sessao_id);
-      if (s.excluido || s.tipo !== SUGESTAO_DELOAD || s.aceita === null || inicio_ms === undefined) return [];
+      if (s.excluido || s.tipo !== SUGESTAO_DELOAD || s.aceita === null) return [];
+      if (inicio_ms === undefined || Number.isNaN(inicio_ms)) return [];
       return [{ inicio_ms, aceito: s.aceita }];
     })
     .sort((a, b) => a.inicio_ms - b.inicio_ms);

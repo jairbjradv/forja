@@ -60,14 +60,14 @@ describe('sugestão de volume no 1º treino da semana', () => {
     ]);
   });
 
-  it('recusar guarda a resposta e não muda a meta', async () => {
+  it('recusar guarda a resposta e o MVR, mantendo a meta', async () => {
     const { banco } = await comProgresso();
     const { usuario, secao } = await abrirTreino(banco);
     await usuario.click(secao.getByRole('button', { name: 'Recusar sugestão de Peito' }));
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Recusar sugestão de Peito' })).not.toBeInTheDocument();
     });
-    expect(await listarAtivos(banco, 'musculo_prioridade')).toHaveLength(0);
+    expect(await listarAtivos(banco, 'musculo_prioridade')).toMatchObject([{ musculo: 'peito', meta_semanal: 8, mvr: 8 }]);
     expect(await listarAtivos(banco, 'sugestao')).toMatchObject([{ tipo: 'volume_aumentar', aceita: false }]);
   });
 

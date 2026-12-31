@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RegistroNaoEncontrado, atualizar, excluir, listarAtivos, obter } from '../dados/repositorio';
 import { semearTreinos, idTreinoSemente } from '../semente/treinos';
 import { AGORA, bancoDeTeste, id } from '../test/dados';
+import { exercicioNoTreino, registrarSerie } from '../test/treinos';
 import {
   LIMITE_EM_ANDAMENTO_MS,
   ehEmAndamento,
@@ -10,6 +11,7 @@ import {
   sessaoEmAndamento,
   type DadosIniciarSessao,
 } from './sessao';
+import type { Sessao } from '../dados/tipos';
 
 const UPPER_A = idTreinoSemente(0);
 const LOWER_A = idTreinoSemente(1);
@@ -158,10 +160,18 @@ describe('sessaoEmAndamento', () => {
   });
 });
 
+/** Sessão com 1 série: sem série nenhuma, finalizar descarta. */
+async function comSerie(db: IDBDatabase): Promise<Sessao> {
+  const sessao = await iniciarSessao(db, NORMAL, AGORA);
+  const { exercicio } = await exercicioNoTreino(db, UPPER_A, 'Supino', { agora: AGORA });
+  await registrarSerie(db, sessao.id, exercicio.id, 'valida', AGORA);
+  return sessao;
+}
+
 describe('finalizarSessao', () => {
   it('grava o fim e a sessão deixa de estar em andamento', async () => {
     const db = await bancoComTreinos();
-    const sessao = await iniciarSessao(db, NORMAL, AGORA);
+    const sessao = await comSerie(db);
     const fim = emMs(45 * 60_000);
     const final = await finalizarSessao(db, sessao.id, fim);
     expect(final.fim).toBe(fim.toISOString());
@@ -172,7 +182,7 @@ describe('finalizarSessao', () => {
 
   it('já finalizada: devolve como está, sem mudar o fim', async () => {
     const db = await bancoComTreinos();
-    const sessao = await iniciarSessao(db, NORMAL, AGORA);
+    const sessao = await comSerie(db);
     const primeira = await finalizarSessao(db, sessao.id, emMs(1000));
     const segunda = await finalizarSessao(db, sessao.id, emMs(9000));
     expect(segunda).toEqual(primeira);
@@ -181,7 +191,7 @@ describe('finalizarSessao', () => {
 
   it('relógio que voltou: o fim nunca fica antes do início', async () => {
     const db = await bancoComTreinos();
-    const sessao = await iniciarSessao(db, NORMAL, AGORA);
+    const sessao = await comSerie(db);
     const final = await finalizarSessao(db, sessao.id, emMs(-3_600_000));
     expect(final.fim).toBe(sessao.inicio);
     db.close();
@@ -199,7 +209,7 @@ describe('finalizarSessao', () => {
 
   it('mudanças de outras partes continuam possíveis (atualizar) depois de finalizar', async () => {
     const db = await bancoComTreinos();
-    const sessao = await iniciarSessao(db, NORMAL, AGORA);
+    const sessao = await comSerie(db);
     await finalizarSessao(db, sessao.id, emMs(1000));
     const editada = await atualizar(db, 'sessao', sessao.id, { energia: 5 }, emMs(2000));
     expect(editada.fim).not.toBeNull();

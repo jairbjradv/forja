@@ -180,6 +180,16 @@ export function atualizarNaTransacao<T extends TabelaDados>(
   return alterarNaTransacao(tx, tabela, id, (atual) => ({ ...atual, ...mudancas, excluido: false }), agora);
 }
 
+/** `excluir` dentro de uma transação já aberta. */
+export function excluirNaTransacao<T extends TabelaDados>(
+  tx: IDBTransaction,
+  tabela: T,
+  id: string,
+  agora: Date,
+): Promise<Tabelas[T]> {
+  return alterarNaTransacao(tx, tabela, id, (atual) => ({ ...atual, excluido: true }), agora);
+}
+
 /** Cria ou atualiza o registro único do músculo (prioridade e calibração). */
 export async function gravarDoMusculoNaTransacao<T extends TabelaPorMusculo>(
   tx: IDBTransaction,

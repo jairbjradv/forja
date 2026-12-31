@@ -1,4 +1,5 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { finalizarSessao } from '../../sessao/sessao';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { UsarBanco } from '../../dados/banco';
@@ -750,5 +751,32 @@ describe('TelaExercicio: volume e fadiga', () => {
     abrir(banco, exercicio.id);
     expect(await screen.findByText(/Semana leve: metade das séries/)).toBeInTheDocument();
     expect(screen.getByText('0 de 2 séries válidas hoje')).toBeInTheDocument();
+  });
+});
+
+describe('TelaExercicio: dor do último treino', () => {
+  async function comDor(nota: 3 | 4) {
+    const { banco, exercicio } = await bancoComExercicio(4);
+    const antes = new Date(SEGUNDA.getTime() - 7 * 86_400_000);
+    const anterior = await comecarTreino(banco, {}, antes);
+    await registrar(banco, anterior.id, exercicio.id, { peso: 50, reps: 10, em: antes });
+    await criar(banco, 'dor_checkin', { sessao_id: anterior.id, musculo: 'peito', nota }, antes);
+    await finalizarSessao(banco, anterior.id, antes);
+    await comecarTreino(banco);
+    return { banco, exercicio };
+  }
+
+  it('nota 4 ou 5 sugere 1 série a menos, sem mudar o plano', async () => {
+    const { banco, exercicio } = await comDor(4);
+    abrir(banco, exercicio.id);
+    expect(await screen.findByText(/Dor forte em Peito no último treino: sugestão de 1 série a menos hoje/)).toBeInTheDocument();
+    expect(screen.getByText('0 de 4 séries válidas hoje')).toBeInTheDocument();
+  });
+
+  it('nota menor não avisa', async () => {
+    const { banco, exercicio } = await comDor(3);
+    abrir(banco, exercicio.id);
+    expect(await screen.findByText('0 de 4 séries válidas hoje')).toBeInTheDocument();
+    expect(screen.queryByText(/Dor forte/)).not.toBeInTheDocument();
   });
 });

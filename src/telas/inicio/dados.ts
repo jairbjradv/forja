@@ -1,6 +1,6 @@
 import { lerConfig, listarAtivos } from '../../dados/repositorio';
 import type { MusculoExercicio, Treino } from '../../dados/tipos';
-import { ehEmAndamento } from '../../sessao/sessao';
+import { ehEmAndamento, ultimasSeries } from '../../sessao/sessao';
 import { ordenarTreinos, proximoTreino, treinoDeHoje, type ProximoTreino } from '../../sessao/hoje';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
@@ -53,14 +53,16 @@ export function situacaoDoBackup(ultimoBackupEm: string | null, lembreteDias: nu
 }
 
 export async function lerInicio(db: IDBDatabase, agora: Date): Promise<DadosInicio> {
-  const [treinos, ligacoes, exercicios, sessoes, config] = await Promise.all([
+  const [treinos, ligacoes, exercicios, sessoes, series, config] = await Promise.all([
     listarAtivos(db, 'treino'),
     listarAtivos(db, 'treino_exercicio'),
     listarAtivos(db, 'exercicio'),
     listarAtivos(db, 'sessao'),
+    listarAtivos(db, 'serie'),
     lerConfig(db),
   ]);
   const exercicioPorId = new Map(exercicios.map((e) => [e.id, e]));
+  const ultimas = ultimasSeries(series);
   const semana = inicioDaSemana(agora).getTime();
   const hoje = inicioDoDia(agora).getTime();
 
@@ -81,7 +83,7 @@ export async function lerInicio(db: IDBDatabase, agora: Date): Promise<DadosInic
       musculos: [...musculos],
       feitoNaSemana: sessoesDoTreino.some((s) => s.fim !== null && Date.parse(s.inicio) >= semana),
       concluidoHoje: sessoesDoTreino.some((s) => s.fim !== null && Date.parse(s.inicio) >= hoje),
-      emAndamento: sessoesDoTreino.some((s) => ehEmAndamento(s, agora)),
+      emAndamento: sessoesDoTreino.some((s) => ehEmAndamento(s, agora, ultimas.get(s.id))),
     };
   };
 

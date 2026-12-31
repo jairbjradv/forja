@@ -34,14 +34,15 @@ const PREFIXO_VOLUME = 'volume_';
 
 /** null = histórico com data inválida: sem sugestões. */
 export async function lerConselhos(db: IDBDatabase, sessaoId: string, agora: Date): Promise<Conselhos | null> {
-  const { historico, musculo_prioridade, sugestao } = await lerRecuperacao(db);
+  const { historico, musculo_prioridade, sugestao, sessao } = await lerRecuperacao(db);
   if (historico === null) return null;
   const agoraMs = agora.getTime();
   const alertas = avaliarAlertas(historico, agoraMs);
   if (!ehPrimeiroTreinoDaSemana(historico, sessaoId)) return { alertas, pendentes: [], mantidos: [] };
 
   const segunda = inicioDaSemana(agoraMs);
-  const daSemana = new Set(historico.sessoes.filter((s) => s.inicio_ms >= segunda).map((s) => s.id));
+  // Com as descartadas: o que foi respondido nelas não volta a ser perguntado.
+  const daSemana = new Set(sessao.filter((s) => Date.parse(s.inicio) >= segunda).map((s) => s.id));
   const respondidos = new Set(
     sugestao
       .filter((s) => !s.excluido && s.tipo.startsWith(PREFIXO_VOLUME) && daSemana.has(s.sessao_id))
@@ -50,7 +51,7 @@ export async function lerConselhos(db: IDBDatabase, sessaoId: string, agora: Dat
   const avaliados = GRUPOS_MUSCULARES.flatMap((musculo): SugestaoDeVolume[] => {
     if (respondidos.has(musculo)) return [];
     const prioridade = prioridadeDe(musculo, musculo_prioridade);
-    const avaliacao = avaliarVolume(historico, prioridade, agoraMs);
+    const avaliacao = avaliarVolume(historico, prioridade, agoraMs, alertas);
     return avaliacao === null ? [] : [{ musculo, prioridade, avaliacao }];
   });
   return {
@@ -65,7 +66,10 @@ async function jaRespondida(tx: IDBTransaction, sessaoId: string, tipo: string, 
   return todas.some((s) => !s.excluido && s.sessao_id === sessaoId && s.tipo === tipo && s.musculo === musculo);
 }
 
-/** Guarda a resposta e, se aceita, a meta nova: tudo numa transação, uma vez só. */
+/**
+ * Guarda a resposta e o MVR; se aceita, também a meta nova. Recusada, a meta fica.
+ * Tudo numa transação, uma vez só.
+ */
 export function responderVolume(
   db: IDBDatabase,
   sessaoId: string,
@@ -77,8 +81,9 @@ export function responderVolume(
   return emTransacao(db, tabelasParaGravar(['sugestao', 'musculo_prioridade']), 'readwrite', async (tx) => {
     if (await jaRespondida(tx, sessaoId, tipo, musculo)) return;
     await criarNaTransacao(tx, 'sugestao', { sessao_id: sessaoId, musculo, tipo, aceita }, agora);
-    if (!aceita) return;
-    const { meta_semanal, mvr } = avaliacao;
+    const { mvr } = avaliacao;
+    if (!aceita && mvr === prioridade.mvr) return;
+    const meta_semanal = aceita ? avaliacao.meta_semanal : prioridade.meta_semanal;
     const novo = { ...dadosParaNivel(prioridade, prioridade.nivel), meta_semanal, mvr };
     await gravarDoMusculoNaTransacao(tx, 'musculo_prioridade', novo, agora);
   });

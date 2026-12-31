@@ -1,12 +1,17 @@
 import { GRUPOS_MUSCULARES, type GrupoMuscular, type Nota, type Sessao } from '../../dados/tipos';
 import { lerRecuperacao } from '../../recuperacao/leitura';
+import { musculosPorSessao } from '../../recuperacao/treinados';
 import { sugerirEnergia } from '../../regras';
 import { lerTreino, type DadosTreino } from '../treino/dados';
 
 export interface DadosFinalizar {
   readonly treino: DadosTreino['treino'];
-  /** null = não há treino em andamento. */
+  /** Em andamento ou vencida sem finalizar; null = não há o que finalizar. */
   readonly sessao: Sessao | null;
+  /** A sessão venceu e ficou sem finalizar. */
+  readonly atrasada: boolean;
+  /** Sem série nenhuma só dá para descartar. */
+  readonly vazia: boolean;
   readonly feitas: number;
   readonly planejadas: number;
   /** Músculos principais treinados hoje (para a dor muscular). */
@@ -15,25 +20,22 @@ export interface DadosFinalizar {
 }
 
 export async function lerFinalizar(db: IDBDatabase, treinoId: string, agora: Date): Promise<DadosFinalizar> {
-  const { treino, sessao, itens } = await lerTreino(db, treinoId, agora);
+  const { treino, sessao, pendente, seriesNaSessao, itens } = await lerTreino(db, treinoId, agora, true);
   const resumo = {
     treino,
     sessao,
+    atrasada: pendente !== null,
+    vazia: seriesNaSessao === 0,
     feitas: itens.reduce((soma, i) => soma + i.feitas, 0),
     planejadas: itens.reduce((soma, i) => soma + i.planejadas, 0),
   };
   if (sessao === null) return { ...resumo, musculos: [], energiaSugerida: null };
 
   const { historico, sessao: sessoes, serie: series, exercicio: exercicios } = await lerRecuperacao(db);
-  const feitos = new Set(
-    series
-      .filter((s) => s.sessao_id === sessao.id && !s.excluido && s.tipo !== 'aquecimento' && s.reps > 0)
-      .map((s) => s.exercicio_id),
-  );
-  const treinados = new Set(exercicios.filter((e) => feitos.has(e.id)).flatMap((e) => e.musculos_principais));
+  const treinados = musculosPorSessao(series, exercicios).get(sessao.id);
   return {
     ...resumo,
-    musculos: GRUPOS_MUSCULARES.filter((m) => treinados.has(m)),
+    musculos: GRUPOS_MUSCULARES.filter((m) => treinados?.has(m) === true),
     energiaSugerida: sugerirEnergia({
       sessao_atual: sessao,
       sessoes,

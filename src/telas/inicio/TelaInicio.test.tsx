@@ -5,7 +5,7 @@ import { listarAtivos } from '../../dados/repositorio';
 import { finalizarSessao, iniciarSessao } from '../../sessao/sessao';
 import { idTreinoSemente, semearTreinos } from '../../semente/treinos';
 import { bancoDeTeste } from '../../test/dados';
-import { exercicioNoTreino } from '../../test/treinos';
+import { exercicioNoTreino, registrarSerie } from '../../test/treinos';
 import { SABADO, SEGUNDA, renderizar } from '../../test/ui';
 import { ProvedorDados } from '../../ui';
 import { inicioDaSemana, situacaoDoBackup } from './dados';
@@ -75,6 +75,8 @@ describe('TelaInicio', () => {
       { treinoId: idTreinoSemente(1), energia: null, reduzir_5: false, pulou_checkin: true },
       SEGUNDA,
     );
+    const { exercicio } = await exercicioNoTreino(banco, idTreinoSemente(1), 'Leg press');
+    await registrarSerie(banco, sessao.id, exercicio.id);
     await finalizarSessao(banco, sessao.id, SEGUNDA);
     await renderizar(<TelaInicio />, { banco });
     const item = (await screen.findByRole('link', { name: /Lower A/ })).closest('li');
@@ -84,13 +86,24 @@ describe('TelaInicio', () => {
 
   it('depois de concluir o treino do dia mostra "concluído hoje" e só oferece "Começar de novo"', async () => {
     const banco = await bancoSemeado();
-    await exercicioNoTreino(banco, UPPER_A, 'Supino máquina');
+    const { exercicio } = await exercicioNoTreino(banco, UPPER_A, 'Supino máquina');
     const sessao = await iniciarSessao(banco, { treinoId: UPPER_A, energia: 3, reduzir_5: false, pulou_checkin: false }, SEGUNDA);
+    await registrarSerie(banco, sessao.id, exercicio.id);
     await finalizarSessao(banco, sessao.id, SEGUNDA);
     await renderizar(<TelaInicio />, { banco });
     expect(await screen.findByRole('heading', { level: 2, name: 'Treino concluído hoje' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Começar treino' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Começar de novo' })).toBeEnabled();
+  });
+
+  it('série recente mantém "em andamento" mesmo com o treino começado há mais de 12 h', async () => {
+    const banco = await bancoSemeado();
+    const { exercicio } = await exercicioNoTreino(banco, UPPER_A, 'Supino máquina');
+    const cedo = new Date(SEGUNDA.getTime() - 13 * 3_600_000);
+    const sessao = await iniciarSessao(banco, { treinoId: UPPER_A, energia: null, reduzir_5: false, pulou_checkin: true }, cedo);
+    await registrarSerie(banco, sessao.id, exercicio.id, 'valida', SEGUNDA);
+    await renderizar(<TelaInicio />, { banco });
+    expect(await screen.findByRole('link', { name: 'Continuar treino' })).toBeInTheDocument();
   });
 
   it('uma sessão de ontem não conta como concluído hoje', async () => {

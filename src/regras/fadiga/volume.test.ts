@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MusculoPrioridade, Sessao } from '../../dados/tipos';
 import { compararSeries, comparacoesDoMusculo, progrediuNoPeriodo } from './desempenho';
 import { historico, ms, prioridade, sugestaoDeload, vezes, type Treinou } from './montagem.fixture';
+import { avaliarAlertas } from './alertas';
 import { avaliarVolume } from './volume';
 
 const BOM = { dor_articular: 1, energia: 4 } as const;
@@ -152,5 +153,29 @@ describe('redução com alerta de desempenho (seção 7)', () => {
     const uma = [2, 9, 16].map((d) => ({ inicio: ms(d), series: vezes(1, 'crucifixo', 20, 10, 1) }));
     expect(avaliar(uma, {}, 3)).toMatchObject({ acao: 'manter', motivo: 'abaixo_da_meta', volume_sugerido: 8 });
     expect(avaliar(uma, { meta_semanal: 1 }, 3)).toMatchObject({ acao: 'manter', motivo: 'sem_progresso' });
+  });
+});
+
+describe('alertas calculados uma vez só', () => {
+  const semana = (dia: number, peso: number) => ({
+    inicio: ms(dia),
+    series: vezes(8, 'supino', peso, 10, 1),
+    sessao: { dor_articular: 1, energia: 4 } as const,
+  });
+
+  it.each([
+    ['progrediu', [50, 52.5]],
+    ['caiu', [52.5, 50]],
+  ])('%s: mesmo resultado com os alertas passados', (_nome, [antes = 0, depois = 0]) => {
+    const h = historico([semana(2, antes), semana(9, depois)]);
+    const agora = ms(16);
+    const alertas = avaliarAlertas(h, agora);
+    expect(avaliarVolume(h, prioridade('peito'), agora, alertas)).toEqual(avaliarVolume(h, prioridade('peito'), agora));
+  });
+
+  it('usa os alertas recebidos em vez de recalcular', () => {
+    const h = historico([semana(2, 50), semana(9, 52.5)]);
+    const alertas = { ...avaliarAlertas(h, ms(16)), recuperacao: true };
+    expect(avaliarVolume(h, prioridade('peito'), ms(16), alertas)?.motivo).toBe('alerta_recuperacao');
   });
 });

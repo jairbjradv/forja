@@ -172,6 +172,11 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
       {observacao !== null && <p className="observacao">{observacao}</p>}
       {sugestao.falhou && <p className="exercicio__aviso">{AVISO_SEM_SUGESTAO}</p>}
       {avisos.semanaLeve && <p className="exercicio__aviso">Semana leve: {TEXTO_SEMANA_LEVE}.</p>}
+      {avisos.doloridos.map((musculo) => (
+        <p key={musculo} className="exercicio__aviso">
+          Dor forte em {ROTULO_MUSCULO[musculo]} no último treino: sugestão de 1 série a menos hoje. O plano não muda.
+        </p>
+      ))}
 
       <p className="exercicio__progresso">
         {planejadas > 0

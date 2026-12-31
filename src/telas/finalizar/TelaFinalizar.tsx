@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { limparTimer } from '../../dados/estadoLocal';
 import type { GrupoMuscular, Nota, Sessao } from '../../dados/tipos';
-import { finalizarSessao, type RespostasFinais } from '../../sessao/sessao';
+import { descartarSessao, finalizarSessao, type RespostasFinais } from '../../sessao/sessao';
 import {
   Botao,
   CabecalhoTela,
@@ -10,6 +10,7 @@ import {
   MensagemStatus,
   OpcoesRadio,
   ROTULO_MUSCULO,
+  dataCurta,
   mensagemDoErro,
   navegar,
   segmento,
@@ -73,8 +74,8 @@ function Pergunta<V extends string | number>({ legenda, dica, opcoes, valor, onC
 function Formulario({ dados, sessao }: { readonly dados: DadosFinalizar; readonly sessao: Sessao }) {
   const agora = useAgora();
   const gravar = useGravar();
-  // undefined = a pessoa não mexeu: vale o que já estava gravado, senão a sugestão.
-  const [escolhida, setEnergia] = useState<Nota | null | undefined>(undefined);
+  // A sugestão nunca vem marcada: a energia só é gravada se a pessoa tocar.
+  const [energia, setEnergia] = useState(sessao.energia);
   const [sono, setSono] = useState(sessao.sono);
   const [dorArticular, setDorArticular] = useState(sessao.dor_articular);
   const [soCansaco, setSoCansaco] = useState(sessao.so_cansaco);
@@ -82,24 +83,47 @@ function Formulario({ dados, sessao }: { readonly dados: DadosFinalizar; readonl
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
 
-  const energia = escolhida === undefined ? (sessao.energia ?? dados.energiaSugerida) : escolhida;
   const { energiaSugerida, planejadas, feitas } = dados;
 
-  async function finalizar(respostas?: RespostasFinais): Promise<void> {
+  async function encerrar(acao: (db: IDBDatabase) => Promise<unknown>, oQue: string): Promise<void> {
     setOcupado(true);
     setErro('');
     try {
       await gravar(async (db) => {
-        await finalizarSessao(db, sessao.id, agora(), respostas);
-        // O descanso de uma sessão encerrada não deve reaparecer na próxima.
-        await limparTimer(db);
+        await acao(db);
+        // O descanso de uma sessão encerrada não deve reaparecer na próxima. Se falhar,
+        // o treino já está encerrado: segue em frente.
+        await limparTimer(db).catch(() => undefined);
       });
       navegar('/', { substituir: true });
     } catch (falha) {
       // As respostas continuam na tela: a pessoa só toca de novo.
-      setErro(mensagemDoErro(falha, 'finalizar o treino'));
+      setErro(mensagemDoErro(falha, oQue));
       setOcupado(false);
     }
+  }
+
+  function finalizar(respostas?: RespostasFinais): Promise<void> {
+    return encerrar((db) => finalizarSessao(db, sessao.id, agora(), respostas), 'finalizar o treino');
+  }
+
+  if (dados.vazia) {
+    return (
+      <>
+        <p className="texto-suave">Nenhuma série registrada: este treino não conta como feito.</p>
+        <MensagemStatus erro mensagem={erro} />
+        <Botao
+          variante="perigo"
+          bloco
+          disabled={ocupado}
+          onClick={() => {
+            void encerrar((db) => descartarSessao(db, sessao.id, agora()), 'descartar o treino');
+          }}
+        >
+          Descartar treino
+        </Botao>
+      </>
+    );
   }
 
   return (
@@ -111,10 +135,21 @@ function Formulario({ dados, sessao }: { readonly dados: DadosFinalizar; readonl
       </p>
 
       <Pergunta legenda="Energia" dica="1 = muito baixa, 5 = muito alta" opcoes={NOTAS} valor={energia} onChange={setEnergia} />
-      {energiaSugerida !== null && sessao.energia === null && (
-        <p className="finalizar__sugestao">
-          Sugerimos {energiaSugerida}: {MOTIVO_SUGESTAO[energiaSugerida]}. Confirme ou mude.
-        </p>
+      {energiaSugerida !== null && (
+        <div className="finalizar__sugestao">
+          <p>
+            Sugestão: {energiaSugerida} ({MOTIVO_SUGESTAO[energiaSugerida]}). Marque como foi.
+          </p>
+          {energia !== energiaSugerida && (
+            <Botao
+              onClick={() => {
+                setEnergia(energiaSugerida);
+              }}
+            >
+              Usar {energiaSugerida}
+            </Botao>
+          )}
+        </div>
       )}
       <Pergunta legenda="Sono da última noite" dica="1 = muito ruim, 5 = muito bom" opcoes={NOTAS} valor={sono} onChange={setSono} />
       {dados.musculos.map((musculo) => (
@@ -193,12 +228,16 @@ export function TelaFinalizar({ treinoId }: { readonly treinoId: string }) {
         titulo="Como foi o treino?"
         voltarPara={`/treino/${segmento(treinoId)}`}
         voltarRotulo="Treino"
-        subtitulo="Tudo é opcional."
+        subtitulo={
+          dados?.atrasada === true && dados.sessao !== null
+            ? `Treino de ${dataCurta(dados.sessao.inicio)}, que ficou sem finalizar. Tudo é opcional.`
+            : 'Tudo é opcional.'
+        }
         {...(treino === null ? {} : { sobretitulo: treino.nome })}
       />
       {leitura.estado === 'carregando' && <Carregando />}
       {leitura.estado === 'erro' && <MensagemStatus erro mensagem={leitura.mensagem} />}
-      {dados !== null && dados.sessao === null && <p className="texto-suave">Não há treino em andamento.</p>}
+      {dados !== null && dados.sessao === null && <p className="texto-suave">Não há treino para finalizar.</p>}
       {dados?.sessao && <Formulario key={dados.sessao.id} dados={dados} sessao={dados.sessao} />}
     </>
   );

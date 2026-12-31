@@ -21,6 +21,7 @@ export {
   ROTULO_MUSCULO,
   iniciais,
   rotuloDias,
+  dataCurta,
 } from './rotulos';
 export { navegar, segmento, useCaminho, voltar, type Parametros, type Rota } from './caminhos';
 export { Stepper } from './Stepper';

@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { limparTimer } from "../../dados/estadoLocal";
 import { excluir } from "../../dados/repositorio";
+import { descartarSessao } from "../../sessao/sessao";
 import {
   BarraProgresso,
   Botao,
@@ -9,6 +11,7 @@ import {
   Cartao,
   DialogoConfirmacao,
   Link,
+  dataCurta,
   MensagemStatus,
   ROTULO_EQUIPAMENTO,
   mensagemDoErro,
@@ -29,6 +32,9 @@ import {
 import { moverExercicio } from "./gerenciar";
 import { textoDescanso, textoPlano } from "./plano";
 import "./treino-form.css";
+
+/** Começar e finalizar ficam no mesmo lugar: um segundo toque sem querer é ignorado. */
+const ESPERA_APOS_COMECAR_MS = 1000;
 
 function textoSeries(item: ItemTreino): string {
   const equipamento = ROTULO_EQUIPAMENTO[item.exercicio.equipamento];
@@ -144,11 +150,10 @@ function ConteudoTreino({
   const [ocupado, setOcupado] = useState(false);
   const [mensagem, setMensagem] = useState({ texto: "", erro: false });
 
-  const { itens, sessao } = dados;
+  const { itens, sessao, pendente, seriesNaSessao } = dados;
   const planejadas = itens.reduce((soma, i) => soma + i.planejadas, 0);
   const feitas = itens.reduce((soma, i) => soma + i.feitas, 0);
   const concluidos = itens.filter(concluido).length;
-  const emAndamento = sessao !== null;
   const id = segmento(treinoId);
 
   async function confirmarRemocao(item: ItemTreino): Promise<void> {
@@ -173,6 +178,28 @@ function ConteudoTreino({
     } finally {
       setOcupado(false);
     }
+  }
+
+  function acabouDeComecar(): boolean {
+    if (sessao === null) return false;
+    const decorrido = agora().getTime() - Date.parse(sessao.inicio);
+    return decorrido >= 0 && decorrido < ESPERA_APOS_COMECAR_MS;
+  }
+
+  async function descartar(sessaoId: string): Promise<void> {
+    if (acabouDeComecar()) return;
+    setOcupado(true);
+    try {
+      await gravar(async (db) => {
+        await descartarSessao(db, sessaoId, agora());
+        // Um descanso que sobrou não atrapalha: falhar aqui não desfaz o descarte.
+        await limparTimer(db).catch(() => undefined);
+      });
+      setMensagem({ texto: "Treino descartado.", erro: false });
+    } catch (erro) {
+      setMensagem({ texto: mensagemDoErro(erro, "descartar o treino"), erro: true });
+    }
+    setOcupado(false);
   }
 
   async function mover(item: ItemTreino, passo: -1 | 1): Promise<void> {
@@ -216,6 +243,15 @@ function ConteudoTreino({
         </Cartao>
       )}
 
+      {pendente !== null && (
+        <Cartao variante="aviso">
+          <p>O treino de {dataCurta(pendente.inicio)} ficou sem finalizar.</p>
+          <Link para={`/treino/${id}/finalizar`} className="botao botao--bloco">
+            Finalizar o treino de {dataCurta(pendente.inicio)}
+          </Link>
+        </Cartao>
+      )}
+
       {sessao !== null && <Sugestoes sessaoId={sessao.id} />}
 
       <section aria-labelledby={idLista}>
@@ -256,10 +292,30 @@ function ConteudoTreino({
       <MensagemStatus mensagem={mensagem.texto} erro={mensagem.erro} />
 
       <div className="acao-fixa">
-        {emAndamento ? (
-          <Link para={`/treino/${id}/finalizar`} className="botao botao--escuro botao--bloco">
-            Finalizar treino
-          </Link>
+        {sessao !== null ? (
+          <>
+            <Link
+              para={`/treino/${id}/finalizar`}
+              className="botao botao--escuro botao--bloco"
+              onClick={(evento) => {
+                if (acabouDeComecar()) evento.preventDefault();
+              }}
+            >
+              Finalizar treino
+            </Link>
+            {seriesNaSessao === 0 && (
+              <Botao
+                variante="texto-perigo"
+                bloco
+                disabled={ocupado}
+                onClick={() => {
+                  void descartar(sessao.id);
+                }}
+              >
+                Descartar treino
+              </Botao>
+            )}
+          </>
         ) : itens.length > 0 ? (
           <BotaoComecar treinoId={treinoId} />
         ) : null}

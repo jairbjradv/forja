@@ -1,9 +1,12 @@
 /**
  * Sessão de treino: começar, retomar e finalizar.
  *
- * "Em andamento" = sessão ativa (`excluido = false`), com `fim = null` e `inicio`
- * há menos de 12 horas. Uma sessão esquecida aberta de ontem não conta: o treino
- * seguinte começa uma sessão nova.
+ * "Em andamento" = sessão ativa (`excluido = false`), com `fim = null` e a última
+ * atividade (última série, ou o `inicio`) há menos de 12 horas. Uma sessão esquecida
+ * aberta de ontem não conta: o treino seguinte começa uma sessão nova. Se ela tiver
+ * séries, ainda pode ser finalizada depois (`sessaoPendente`).
+ *
+ * Sessão sem série nenhuma não é treino feito: finalizar ou descartar a exclui.
  */
 import { aguardar, emTransacao } from '../dados/banco';
 import { MAX_REGISTROS, criarContexto, validarRegistro } from '../dados/esquema';
@@ -12,12 +15,14 @@ import {
   RegistroNaoEncontrado,
   atualizarNaTransacao,
   criarNaTransacao,
+  excluirNaTransacao,
   gravarDoMusculoNaTransacao,
   tabelasParaGravar,
 } from '../dados/repositorio';
-import type { GrupoMuscular, Nota, Sessao, Treino } from '../dados/tipos';
+import type { GrupoMuscular, Nota, Serie, Sessao, Treino } from '../dados/tipos';
 import { calibracoesDaSessao } from '../recuperacao/calibrar';
 import { TABELAS_DO_HISTORICO, lerNaTransacao } from '../recuperacao/leitura';
+import { mvrsNoTopo } from '../recuperacao/mvr';
 import { deveOferecerReducao } from '../regras';
 
 /** Depois disto, uma sessão sem `fim` deixa de contar como em andamento. */
@@ -33,10 +38,22 @@ export interface DadosIniciarSessao {
   readonly pulou_checkin: boolean;
 }
 
-/** A sessão conta como em andamento neste instante? */
-export function ehEmAndamento(sessao: Sessao, agora: Date): boolean {
+/** Horário (ms) da última série ativa de cada sessão; datas inválidas ficam de fora. */
+export function ultimasSeries(
+  series: readonly Pick<Serie, 'sessao_id' | 'feita_em' | 'excluido'>[],
+): ReadonlyMap<string, number> {
+  const ultimas = new Map<string, number>();
+  for (const { sessao_id, feita_em, excluido } of series) {
+    const ms = Date.parse(feita_em);
+    if (!excluido && !Number.isNaN(ms)) ultimas.set(sessao_id, Math.max(ms, ultimas.get(sessao_id) ?? ms));
+  }
+  return ultimas;
+}
+
+/** A sessão conta como em andamento neste instante? As 12 h contam da última série. */
+export function ehEmAndamento(sessao: Sessao, agora: Date, ultimaSerieMs = -Infinity): boolean {
   if (sessao.excluido || sessao.fim !== null) return false;
-  return agora.getTime() - Date.parse(sessao.inicio) < LIMITE_EM_ANDAMENTO_MS;
+  return agora.getTime() - Math.max(Date.parse(sessao.inicio), ultimaSerieMs) < LIMITE_EM_ANDAMENTO_MS;
 }
 
 /** A mais recente (maior `inicio`; empate pelo maior id, para não depender da ordem). */
@@ -53,6 +70,14 @@ async function lerSessoes(tx: IDBTransaction): Promise<Sessao[]> {
   return (await aguardar(tx.objectStore('sessao').getAll())) as Sessao[];
 }
 
+/** As sessões e, havendo alguma sem `fim`, o horário da última série de cada uma. */
+async function lerSessoesComSeries(tx: IDBTransaction) {
+  const sessoes = await lerSessoes(tx);
+  const abertas = sessoes.some((s) => !s.excluido && s.fim === null);
+  const series = abertas ? ((await aguardar(tx.objectStore('serie').getAll())) as Serie[]) : [];
+  return { sessoes, ultimas: ultimasSeries(series) };
+}
+
 /**
  * A sessão em andamento do treino (ou de qualquer treino, sem `treinoId`).
  * Devolve a mais recente, ou null.
@@ -62,10 +87,21 @@ export async function sessaoEmAndamento(
   treinoId?: string,
   agora: Date = new Date(),
 ): Promise<Sessao | null> {
-  const todas = await emTransacao(db, 'sessao', 'readonly', lerSessoes);
-  const candidatas = todas.filter(
-    (s) => ehEmAndamento(s, agora) && (treinoId === undefined || s.treino_id === treinoId),
+  const { sessoes, ultimas } = await emTransacao(db, ['sessao', 'serie'], 'readonly', lerSessoesComSeries);
+  const candidatas = sessoes.filter(
+    (s) => ehEmAndamento(s, agora, ultimas.get(s.id)) && (treinoId === undefined || s.treino_id === treinoId),
   );
+  return maisRecente(candidatas) ?? null;
+}
+
+/** Sessão vencida do treino, com séries e sem `fim`: ainda pode ser finalizada. A mais recente, ou null. */
+export async function sessaoPendente(db: IDBDatabase, treinoId: string, agora: Date = new Date()): Promise<Sessao | null> {
+  const { sessoes, ultimas } = await emTransacao(db, ['sessao', 'serie'], 'readonly', lerSessoesComSeries);
+  const candidatas = sessoes.filter((s) => {
+    const ultima = ultimas.get(s.id);
+    const aberta = !s.excluido && s.fim === null && s.treino_id === treinoId;
+    return aberta && ultima !== undefined && !ehEmAndamento(s, agora, ultima);
+  });
   return maisRecente(candidatas) ?? null;
 }
 
@@ -88,12 +124,14 @@ function conferirDados({ energia, reduzir_5, pulou_checkin }: DadosIniciarSessao
  */
 export async function iniciarSessao(db: IDBDatabase, dados: DadosIniciarSessao, agora: Date = new Date()): Promise<Sessao> {
   conferirDados(dados);
-  return await emTransacao(db, ['sessao', 'treino'], 'readwrite', async (tx) => {
+  return await emTransacao(db, ['sessao', 'serie', 'treino'], 'readwrite', async (tx) => {
     const treino = (await aguardar(tx.objectStore('treino').get(dados.treinoId))) as Treino | undefined;
     if (treino === undefined || treino.excluido) throw new RegistroNaoEncontrado('Treino não encontrado');
 
-    const sessoes = await lerSessoes(tx);
-    const aberta = maisRecente(sessoes.filter((s) => ehEmAndamento(s, agora) && s.treino_id === dados.treinoId));
+    const { sessoes, ultimas } = await lerSessoesComSeries(tx);
+    const aberta = maisRecente(
+      sessoes.filter((s) => ehEmAndamento(s, agora, ultimas.get(s.id)) && s.treino_id === dados.treinoId),
+    );
     if (aberta !== undefined) return aberta;
 
     if (sessoes.length >= MAX_REGISTROS.sessao) {
@@ -141,13 +179,43 @@ export interface RespostasFinais {
   readonly dores: readonly { readonly musculo: GrupoMuscular; readonly nota: Nota }[];
 }
 
-const TABELAS_DO_FIM = [...new Set([...tabelasParaGravar(['sessao', 'dor_checkin', 'calibracao_musculo']), ...TABELAS_DO_HISTORICO])];
+const TABELAS_DO_FIM = [
+  ...new Set([
+    ...tabelasParaGravar(['sessao', 'dor_checkin', 'calibracao_musculo', 'musculo_prioridade']),
+    ...TABELAS_DO_HISTORICO,
+  ]),
+];
+
+async function lerSessaoAtiva(tx: IDBTransaction, sessaoId: string): Promise<Sessao> {
+  const sessao = (await aguardar(tx.objectStore('sessao').get(sessaoId))) as Sessao | undefined;
+  if (sessao === undefined) throw new RegistroNaoEncontrado('Sessão não encontrada');
+  return sessao;
+}
+
+async function seriesDaSessao(tx: IDBTransaction, sessaoId: string): Promise<Serie[]> {
+  const series = (await aguardar(tx.objectStore('serie').getAll())) as Serie[];
+  return series.filter((s) => s.sessao_id === sessaoId && !s.excluido);
+}
 
 /**
- * Encerra a sessão (`fim` = agora; nunca antes do início, se o relógio voltou), grava as
- * respostas (sem `respostas`, nada além do fim) e calibra os músculos, tudo numa
- * transação: a calibração acontece uma única vez por sessão. Já finalizada: devolve
- * como está, sem mexer. Lança RegistroNaoEncontrado se a sessão não existir.
+ * Exclui uma sessão aberta sem nenhuma série (começou sem querer). Com séries, ou já
+ * finalizada ou descartada, devolve como está.
+ */
+export function descartarSessao(db: IDBDatabase, sessaoId: string, agora: Date = new Date()): Promise<Sessao> {
+  return emTransacao(db, [...tabelasParaGravar(['sessao']), 'serie'], 'readwrite', async (tx) => {
+    const atual = await lerSessaoAtiva(tx, sessaoId);
+    if (atual.excluido || atual.fim !== null || (await seriesDaSessao(tx, sessaoId)).length > 0) return atual;
+    return await excluirNaTransacao(tx, 'sessao', sessaoId, agora);
+  });
+}
+
+/**
+ * Encerra a sessão, grava as respostas (sem `respostas`, nada além do fim), calibra os
+ * músculos e registra o MVR de quem chegou ao topo da faixa, tudo numa transação: a
+ * calibração acontece uma única vez por sessão. `fim` = agora ou, se a sessão já venceu,
+ * o horário da última série; nunca antes do início. Sem série nenhuma, a sessão é
+ * descartada (não conta como treino feito). Já finalizada: devolve como está.
+ * Lança RegistroNaoEncontrado se a sessão não existir.
  */
 export function finalizarSessao(
   db: IDBDatabase,
@@ -156,11 +224,15 @@ export function finalizarSessao(
   respostas?: RespostasFinais,
 ): Promise<Sessao> {
   return emTransacao(db, TABELAS_DO_FIM, 'readwrite', async (tx) => {
-    const atual = (await aguardar(tx.objectStore('sessao').get(sessaoId))) as Sessao | undefined;
-    if (atual === undefined || atual.excluido) throw new RegistroNaoEncontrado('Sessão não encontrada');
+    const atual = await lerSessaoAtiva(tx, sessaoId);
+    if (atual.excluido) throw new RegistroNaoEncontrado('Sessão não encontrada');
     if (atual.fim !== null) return atual;
+    const series = await seriesDaSessao(tx, sessaoId);
+    if (series.length === 0) return await excluirNaTransacao(tx, 'sessao', sessaoId, agora);
 
-    const fim = new Date(Math.max(agora.getTime(), Date.parse(atual.inicio))).toISOString();
+    const ultima = ultimasSeries(series).get(sessaoId);
+    const referencia = ehEmAndamento(atual, agora, ultima) ? agora.getTime() : (ultima ?? agora.getTime());
+    const fim = new Date(Math.max(referencia, Date.parse(atual.inicio))).toISOString();
     let mudancas: Partial<Sessao> = { fim };
     if (respostas !== undefined) {
       const { dores, ...notas } = respostas;
@@ -171,8 +243,12 @@ export function finalizarSessao(
     for (const { musculo, nota } of respostas?.dores ?? []) {
       await criarNaTransacao(tx, 'dor_checkin', { sessao_id: sessaoId, musculo, nota }, agora);
     }
-    for (const calibracao of calibracoesDaSessao(await lerNaTransacao(tx), sessaoId, agora)) {
+    const dados = await lerNaTransacao(tx);
+    for (const calibracao of calibracoesDaSessao(dados, sessaoId, agora)) {
       await gravarDoMusculoNaTransacao(tx, 'calibracao_musculo', calibracao, agora);
+    }
+    for (const prioridade of mvrsNoTopo(dados, agora)) {
+      await gravarDoMusculoNaTransacao(tx, 'musculo_prioridade', prioridade, agora);
     }
     return sessao;
   });

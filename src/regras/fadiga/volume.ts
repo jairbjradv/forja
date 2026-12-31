@@ -1,5 +1,5 @@
 /** Fluxograma semanal: aumentar, manter ou reduzir as séries úteis de um músculo. */
-import { alertaDesempenho, avaliarAlertas, deloadEmAndamento } from './alertas';
+import { alertaDesempenho, avaliarAlertas, deloadEmAndamento, type Alertas } from './alertas';
 import { inicioDaSemana } from './datas';
 import { comparacoesDoMusculo, progrediuNoPeriodo } from './desempenho';
 import { cargasDoMusculo, type Historico, type SessaoPronta } from './historico';
@@ -56,8 +56,15 @@ function volumeReduzido(meta: number, ultimoBom: number | null): number {
 /**
  * Avalia a semana passada (segunda a domingo). Chamar no 1º treino da semana
  * (`ehPrimeiroTreinoDaSemana`). Manutenção não passa pelo fluxograma: null.
+ * `alertas`: para avaliar vários músculos, passe o `avaliarAlertas` do MESMO histórico e
+ * instante, calculado uma vez só.
  */
-export function avaliarVolume(historico: Historico, prioridade: DadosPrioridade, agora_ms: number): AvaliacaoVolume | null {
+export function avaliarVolume(
+  historico: Historico,
+  prioridade: DadosPrioridade,
+  agora_ms: number,
+  alertas?: Alertas,
+): AvaliacaoVolume | null {
   const { musculo, nivel, meta_semanal, mvr } = prioridade;
   if (nivel === 'manutencao') return null;
   const inicio = inicioDaSemana(agora_ms, -1);
@@ -80,7 +87,8 @@ export function avaliarVolume(historico: Historico, prioridade: DadosPrioridade,
 
   if (!progrediu) {
     // Com meta de 1 série não há o que tirar.
-    if (meta_semanal < 2 || !alertaDesempenho(historico, musculo, agora_ms)) return manter('sem_progresso');
+    const emAlerta = () => alertas?.sem_progresso.includes(musculo) ?? alertaDesempenho(historico, musculo, agora_ms);
+    if (meta_semanal < 2 || !emAlerta()) return manter('sem_progresso');
     // Fez menos do que a meta já reduzida: o problema não é volume demais.
     if (series_semana < meta_semanal - 1) return manter('abaixo_da_meta');
     let ultimoBom: number | null = null;
@@ -102,7 +110,7 @@ export function avaliarVolume(historico: Historico, prioridade: DadosPrioridade,
 
   const bloqueio = impedimento(historico.sessoes.filter((s) => s.inicio_ms >= inicio && s.inicio_ms < fim));
   if (bloqueio !== null) return manter(bloqueio);
-  const { recuperacao, sugerir_deload } = avaliarAlertas(historico, agora_ms);
+  const { recuperacao, sugerir_deload } = alertas ?? avaliarAlertas(historico, agora_ms);
   if (recuperacao || sugerir_deload) return manter('alerta_recuperacao');
 
   const feitas = Math.floor(series_semana);

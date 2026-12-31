@@ -57,3 +57,7 @@ export function iniciais(nome: string): string {
       : Array.from(palavras[0] ?? '').slice(0, 2);
   return letras.join('').toLocaleUpperCase('pt-BR');
 }
+
+/** "14/12". */
+export const dataCurta = (iso: string): string =>
+  new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
