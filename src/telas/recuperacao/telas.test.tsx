@@ -66,7 +66,10 @@ describe('TelaPrioridade', () => {
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent('Peito agora é Manutenção.');
     });
-    expect(peito).toHaveAccessibleDescription(/Meta: 3 séries úteis por semana \(faixa 3 a 4\), em 1 treino/);
+    // A mensagem aparece antes de a tela reler o banco: a meta nova chega logo depois.
+    await waitFor(() => {
+      expect(peito).toHaveAccessibleDescription(/Meta: 3 séries úteis por semana \(faixa 3 a 4\), em 1 treino/);
+    });
     expect(await listarAtivos(banco, 'musculo_prioridade')).toMatchObject([
       { musculo: 'peito', nivel: 'manutencao', meta_semanal: 3, teto_sessao: 6, mvr: null },
     ]);

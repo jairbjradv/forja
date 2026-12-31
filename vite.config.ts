@@ -80,9 +80,11 @@ export default defineConfig({
         // Qualquer navegação dentro do escopo cai no index.html em cache.
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
-        // Sem skipWaiting/clientsClaim: a nova versão só assume quando o usuário
-        // tocar em "Atualizar" (registerType 'prompt').
-        clientsClaim: false,
+        // clientsClaim: já na primeira visita o service worker passa a atender a página
+        // aberta; sem isso, ficar sem rede antes de recarregar quebrava as telas sob demanda.
+        // Sem skipWaiting: a nova versão só assume quando o usuário tocar em "Atualizar"
+        // (registerType 'prompt').
+        clientsClaim: true,
         skipWaiting: false,
       },
       devOptions: { enabled: false },

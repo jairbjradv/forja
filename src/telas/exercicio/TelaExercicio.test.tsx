@@ -506,6 +506,12 @@ describe('corrigir e excluir', () => {
     expect(await obter(banco, 'serie', serie.id)).toMatchObject({ peso_kg: 52.5, reps: 8, rir: 0, excluido: false });
   });
 
+  it('o diálogo de correção nomeia o tipo da série em português correto', async () => {
+    const { usuario } = await comUmaSerie();
+    await usuario.click(screen.getByRole('button', { name: /^Corrigir série 1/ }));
+    expect(screen.getByRole('dialog', { name: 'Corrigir série' })).toHaveTextContent(': série válida.');
+  });
+
   it('corrigir válida sem RIR pede o RIR; erro de gravação aparece no diálogo', async () => {
     const { banco, exercicio } = await bancoComExercicio();
     const sessao = await comecarTreino(banco);

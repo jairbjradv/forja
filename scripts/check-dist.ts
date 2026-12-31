@@ -3,7 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BASE } from '../config/base.ts';
-import { chunksDoCatalogo, estaNoPrecache, foraDoPrecache } from '../src/catalogo/precache.ts';
+import { chunksDoCatalogo, estaNoPrecache, foraDoPrecache, problemasDoControle } from '../src/catalogo/precache.ts';
 import { CSP, REFERRER_POLICY } from '../src/seguranca/csp.ts';
 import { problemasDoCssDoCatalogo } from '../src/telas/catalogo/css.ts';
 
@@ -68,6 +68,7 @@ if (sw === undefined) {
   if (/\b(NetworkFirst|NetworkOnly|CacheFirst|CacheOnly|StaleWhileRevalidate)\b/.test(sw)) {
     falha('sw.js usa cache em tempo de execução (runtimeCaching)');
   }
+  for (const problema of problemasDoControle(sw)) falha(problema);
   const semComentarios = sw.replace(/\/\*[\s\S]*?\*\//g, '');
   // O Workbox ignora sem erro o que passa de 2 MiB: o catálogo (busca offline) tem de estar no pré-cache.
   const arquivosDist = readdirSync(dist, { recursive: true, encoding: 'utf8' }).map((a) => a.replaceAll('\\', '/'));

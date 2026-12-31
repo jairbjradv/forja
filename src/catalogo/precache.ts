@@ -35,3 +35,19 @@ export function foraDoPrecache(sw: string, arquivos: readonly string[]): string[
     return !estaNoPrecache(sw, arquivo);
   });
 }
+
+/**
+ * Regras de quem controla a página (ver `workbox` no vite.config.ts):
+ * - `clientsClaim`: o service worker assume já a primeira visita. Sem isso, a página só é
+ *   controlada depois de recarregar e, sem rede, as telas carregadas sob demanda quebram.
+ * - `skipWaiting` só a pedido (botão "Atualizar"): a versão nova não troca no meio do treino.
+ */
+export function problemasDoControle(sw: string): string[] {
+  const problemas: string[] = [];
+  if (!sw.includes('clientsClaim()')) problemas.push('sw.js sem clientsClaim(): a primeira visita não fica controlada');
+  const chamadas = sw.match(/skipWaiting\(\)/g)?.length ?? 0;
+  if (chamadas !== 1 || !/SKIP_WAITING[^;{}]*&&\s*self\.skipWaiting\(\)/.test(sw)) {
+    problemas.push('sw.js: skipWaiting() deve existir só na resposta à mensagem SKIP_WAITING');
+  }
+  return problemas;
+}

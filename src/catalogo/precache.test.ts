@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunksDoCatalogo, estaNoPrecache, foraDoPrecache } from './precache';
+import { chunksDoCatalogo, estaNoPrecache, foraDoPrecache, problemasDoControle } from './precache';
 
 const SW =
   'precacheAndRoute([{url:"index.html",revision:"a"},{url:"assets/catalogo-BQ40Io1I.js",revision:null},' +
@@ -46,5 +46,24 @@ describe('foraDoPrecache', () => {
   it('com o chunk do catálogo ausente do sw.js, ele aparece como falta', () => {
     const swSemCatalogo = SW.replace('{url:"assets/catalogo-BQ40Io1I.js",revision:null},', '');
     expect(foraDoPrecache(swSemCatalogo, ['assets/catalogo-BQ40Io1I.js'])).toEqual(['assets/catalogo-BQ40Io1I.js']);
+  });
+});
+
+describe('problemasDoControle', () => {
+  const PEDIDO = 'self.addEventListener("message",e=>{e.data&&"SKIP_WAITING"===e.data.type&&self.skipWaiting()});';
+
+  it('aceita o sw.js que assume a primeira visita e só troca de versão a pedido', () => {
+    expect(problemasDoControle(`${PEDIDO}s.clientsClaim(),s.precacheAndRoute([])`)).toEqual([]);
+  });
+
+  it('acusa a falta do clientsClaim (offline logo após a 1ª visita quebraria as telas)', () => {
+    expect(problemasDoControle(PEDIDO)).toEqual([expect.stringContaining('clientsClaim')]);
+  });
+
+  it('acusa skipWaiting sem pedido (a versão nova assumiria no meio do treino)', () => {
+    expect(problemasDoControle(`self.skipWaiting(),s.clientsClaim();${PEDIDO}`)).toEqual([
+      expect.stringContaining('skipWaiting'),
+    ]);
+    expect(problemasDoControle('self.skipWaiting(),s.clientsClaim()')).toEqual([expect.stringContaining('skipWaiting')]);
   });
 });

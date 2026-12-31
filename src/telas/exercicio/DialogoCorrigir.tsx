@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { atualizar } from '../../dados/repositorio';
 import type { Exercicio, Serie } from '../../dados/tipos';
 import { DialogoConfirmacao, MensagemStatus, OpcoesRadio, Stepper, mensagemDoErro, useAgora, useGravar } from '../../ui';
-import { NOME_TIPO, OPCOES_RIR } from './dados';
+import { OPCOES_RIR, descreverTipoSerie } from './dados';
 
 interface Props {
   readonly serie: Serie;
@@ -51,7 +51,7 @@ export function DialogoCorrigir({ serie, exercicio, onFechar, onCorrigida }: Pro
       onCancelar={onFechar}
     >
       <p>
-        {exercicio.nome}: série de {NOME_TIPO[serie.tipo]}.
+        {exercicio.nome}: {descreverTipoSerie(serie.tipo).toLocaleLowerCase('pt-BR')}.
       </p>
       <div className="corrigir">
         <Stepper rotulo="Peso" unidade="kg" decimal passo={exercicio.incremento_kg} maximo={1000} valor={peso} onChange={setPeso} />
