@@ -29,3 +29,11 @@ desktop.ini
 # para não esconder fixtures de teste como src/backup/*.json
 /*backup*.json
 /forja-*.json
+
+# Documentos particulares do projeto e arquivos com dados de treino: nunca entram,
+# em nenhuma pasta.
+ESCOPO.md
+MODELO-FADIGA.md
+FORJA-PLANO.md
+gym-backup-*.json
+forja-treino-*.json
