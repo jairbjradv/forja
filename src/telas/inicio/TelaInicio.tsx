@@ -183,6 +183,9 @@ export function TelaInicio() {
           <Link para="/volume" className="botao botao--texto">
             Volume semanal
           </Link>
+          <Link para="/evolucao" className="botao botao--texto">
+            Evolução
+          </Link>
         </div>
       )}
     </>
