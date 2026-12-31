@@ -780,3 +780,44 @@ describe('TelaExercicio: dor do último treino', () => {
     expect(screen.queryByText(/Dor forte/)).not.toBeInTheDocument();
   });
 });
+
+describe('TelaExercicio: tela esquecida aberta', () => {
+  async function aberta() {
+    const { banco, exercicio } = await bancoComExercicio();
+    const sessao = await comecarTreino(banco);
+    const tela = abrir(banco, exercicio.id);
+    await screen.findByRole('button', { name: 'Concluir série' });
+    await escolherRir(tela.usuario, '2');
+    return { banco, exercicio, sessao, ...tela };
+  }
+
+  const AVISO = /a série não foi gravada/;
+
+  it('no dia seguinte, "Concluir série" não grava na sessão de ontem: avisa e relê', async () => {
+    const { banco, usuario, relogio } = await aberta();
+    relogio.avancar(13 * 3600);
+    await concluir(usuario);
+    const comecar = await screen.findByRole('button', { name: 'Começar treino' });
+    expect(screen.getByText(AVISO)).toHaveAttribute('role', 'alert');
+    expect(screen.queryByRole('button', { name: 'Concluir série' })).not.toBeInTheDocument();
+    expect(await listarAtivos(banco, 'serie')).toHaveLength(0);
+
+    await usuario.click(comecar);
+    await screen.findByRole('button', { name: 'Concluir série' });
+    expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+    await escolherRir(usuario, '2');
+    await concluir(usuario);
+    await waitFor(async () => {
+      expect(await listarAtivos(banco, 'serie')).toHaveLength(1);
+    });
+  });
+
+  it('sessão finalizada por fora também não recebe a série', async () => {
+    const { banco, exercicio, sessao, usuario } = await aberta();
+    await registrar(banco, sessao.id, exercicio.id, { peso: 50, reps: 10 });
+    await finalizarSessao(banco, sessao.id, SEGUNDA);
+    await concluir(usuario);
+    expect(await screen.findByText(AVISO)).toBeInTheDocument();
+    expect(await listarAtivos(banco, 'serie')).toHaveLength(1);
+  });
+});

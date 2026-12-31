@@ -19,7 +19,7 @@ import {
   gravarDoMusculoNaTransacao,
   tabelasParaGravar,
 } from '../dados/repositorio';
-import type { GrupoMuscular, Nota, Serie, Sessao, Treino } from '../dados/tipos';
+import type { DadosNovos, GrupoMuscular, Nota, Serie, Sessao, Treino } from '../dados/tipos';
 import { calibracoesDaSessao } from '../recuperacao/calibrar';
 import { TABELAS_DO_HISTORICO, lerNaTransacao } from '../recuperacao/leitura';
 import { mvrsNoTopo } from '../recuperacao/mvr';
@@ -177,6 +177,25 @@ export interface RespostasFinais {
   readonly dor_articular: Nota | null;
   readonly so_cansaco: boolean | null;
   readonly dores: readonly { readonly musculo: GrupoMuscular; readonly nota: Nota }[];
+}
+
+/** A sessão acabou (finalizada, descartada ou vencida) enquanto a tela ainda a mostrava. */
+export class SessaoEncerrada extends ErroIntegridade {}
+
+/**
+ * Grava uma série só se a sessão ainda estiver em andamento, conferindo na mesma
+ * transação: uma tela esquecida aberta de um dia para o outro não reabre o treino.
+ * Senão, lança SessaoEncerrada e nada é gravado.
+ */
+export function gravarSerie(db: IDBDatabase, dados: DadosNovos<'serie'>, agora: Date = new Date()): Promise<Serie> {
+  return emTransacao(db, tabelasParaGravar(['serie']), 'readwrite', async (tx) => {
+    const sessao = (await aguardar(tx.objectStore('sessao').get(dados.sessao_id))) as Sessao | undefined;
+    const ultima = ultimasSeries(await seriesDaSessao(tx, dados.sessao_id)).get(dados.sessao_id);
+    if (sessao === undefined || !ehEmAndamento(sessao, agora, ultima)) {
+      throw new SessaoEncerrada('Esse treino já tinha acabado, então a série não foi gravada. Comece o treino de novo.');
+    }
+    return await criarNaTransacao(tx, 'serie', dados, agora);
+  });
 }
 
 const TABELAS_DO_FIM = [

@@ -4,9 +4,11 @@ import { lerRecuperacao } from '../recuperacao/leitura';
 import { SEM_RESPOSTAS, dia, sessaoFeita } from '../test/recuperacao';
 import { UPPER_A, bancoComExercicio, gravarBruto, registrar } from '../test/sessaoExercicio';
 import {
+  SessaoEncerrada,
   comecarTreino,
   descartarSessao,
   finalizarSessao,
+  gravarSerie,
   sessaoEmAndamento,
   sessaoPendente,
   ultimasSeries,
@@ -185,5 +187,31 @@ describe('MVR no topo da faixa', () => {
 
   it('com energia baixa na semana não há topo a registrar', async () => {
     expect(await listarAtivos(await noTopo(2), 'musculo_prioridade')).toHaveLength(0);
+  });
+});
+
+describe('gravarSerie', () => {
+  const serie = (sessao_id: string, exercicio_id: string, em: Date) =>
+    ({ sessao_id, exercicio_id, tipo: 'valida', peso_kg: 50, reps: 10, rir: 2, feita_em: em.toISOString() }) as const;
+
+  it('grava enquanto a última série tem menos de 12 h; depois recusa', async () => {
+    const { banco, exercicio, sessao } = await emAndamento();
+    await gravarSerie(banco, serie(sessao.id, exercicio.id, horas(11)), horas(11));
+    await gravarSerie(banco, serie(sessao.id, exercicio.id, horas(22)), horas(22));
+    await expect(gravarSerie(banco, serie(sessao.id, exercicio.id, horas(34)), horas(34))).rejects.toThrow(
+      SessaoEncerrada,
+    );
+    expect(await listarAtivos(banco, 'serie')).toHaveLength(3);
+  });
+
+  it('recusa sessão finalizada, descartada ou inexistente', async () => {
+    const { banco, exercicio, sessao } = await emAndamento();
+    await finalizarSessao(banco, sessao.id, horas(1));
+    const vazia = await comecarTreino(banco, UPPER_A, horas(2));
+    await descartarSessao(banco, vazia.id, horas(2));
+    for (const id of [sessao.id, vazia.id, crypto.randomUUID()]) {
+      await expect(gravarSerie(banco, serie(id, exercicio.id, horas(3)), horas(3))).rejects.toThrow(SessaoEncerrada);
+    }
+    expect(await listarAtivos(banco, 'serie')).toHaveLength(1);
   });
 });

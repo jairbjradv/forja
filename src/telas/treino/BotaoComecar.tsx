@@ -16,10 +16,11 @@ interface Props {
   readonly variante?: VarianteBotao;
   /** Para onde ir depois de começar (omitido: fica na tela). */
   readonly destino?: string;
+  readonly aoComecar?: () => void;
 }
 
 /** Abre a sessão direto, sem perguntas (elas vêm ao finalizar). */
-export function BotaoComecar({ treinoId, rotulo = 'Começar treino', variante = 'primario', destino }: Props) {
+export function BotaoComecar({ treinoId, rotulo = 'Começar treino', variante = 'primario', destino, aoComecar }: Props) {
   const agora = useAgora();
   const gravar = useGravar();
   const [ocupado, setOcupado] = useState(false);
@@ -30,6 +31,7 @@ export function BotaoComecar({ treinoId, rotulo = 'Começar treino', variante = 
     setErro('');
     try {
       await gravar((db) => comecarTreino(db, treinoId, agora()));
+      aoComecar?.();
       if (destino !== undefined) navegar(destino);
     } catch (falha) {
       setErro(mensagemDoErro(falha, 'começar o treino'));

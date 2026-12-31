@@ -1,9 +1,10 @@
 import { useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { gravarTimer } from '../../dados/estadoLocal';
-import { criar, excluir } from '../../dados/repositorio';
+import { excluir } from '../../dados/repositorio';
 import type { Serie, TipoSerie } from '../../dados/tipos';
 import { iniciarTimer } from '../../regras';
+import { SessaoEncerrada, gravarSerie } from '../../sessao/sessao';
 import {
   Botao,
   CabecalhoTela,
@@ -53,7 +54,13 @@ const AVISO_CARGA_MANTIDA = '5% é menos que um passo, carga mantida';
 const AVISO_SEM_SUGESTAO =
   'Não consegui calcular a sugestão de carga (há uma data inválida no histórico). Informe o peso à mão: o registro funciona normalmente.';
 
-function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
+function ConteudoExercicio({
+  dados,
+  avisar,
+}: {
+  readonly dados: DadosProntos;
+  readonly avisar: (texto: string) => void;
+}) {
   const agora = useAgora();
   const gravar = useGravar();
   const idLista = useId();
@@ -100,9 +107,8 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
     const instante = agora();
     try {
       await gravar((db) =>
-        criar(
+        gravarSerie(
           db,
-          'serie',
           {
             sessao_id: sessao.id,
             exercicio_id: exercicio.id,
@@ -116,11 +122,15 @@ function ConteudoExercicio({ dados }: { readonly dados: DadosProntos }) {
         ),
       );
     } catch (falha) {
-      // Peso, repetições e RIR continuam na tela: a pessoa só toca de novo.
-      setMensagem({ texto: mensagemDoErro(falha, 'registrar a série'), erro: true });
+      // Sessão encerrada: a tela relê e este formulário sai; o aviso fica com quem continua.
+      // Outras falhas: peso, repetições e RIR continuam na tela, é só tocar de novo.
+      const texto = mensagemDoErro(falha, 'registrar a série');
+      if (falha instanceof SessaoEncerrada) avisar(texto);
+      else setMensagem({ texto, erro: true });
       setOcupado(false);
       return;
     }
+    avisar('');
     setRir(null);
     // O número da série muda a frase: duas séries iguais seguidas são anunciadas de novo.
     const resumo = `${descreverTipoSerie(tipo)} registrada: ${descreverSerie({ peso_kg: peso, reps })} (série ${String(hoje.length + 1)} de hoje).`;
@@ -356,6 +366,12 @@ export function TelaExercicio({ treinoId, exercicioId }: { readonly treinoId: st
       .join(' · ');
   }
 
+  // Aviso que precisa continuar na tela depois da releitura (o formulário pode sair).
+  const [aviso, setAviso] = useState({ exercicio: '', texto: '' });
+  const avisar = (texto: string) => {
+    setAviso({ exercicio: exercicioId, texto });
+  };
+
   return (
     <>
       <CabecalhoTela
@@ -385,14 +401,20 @@ export function TelaExercicio({ treinoId, exercicioId }: { readonly treinoId: st
           </Link>
         </>
       )}
+      <MensagemStatus erro mensagem={aviso.exercicio === exercicioId ? aviso.texto : ''} />
       {/* As séries pertencem à sessão: sem treino em andamento, começa aqui mesmo. */}
       {dados?.estado === 'sem-sessao' && (
         <>
           <p className="texto-suave">Comece o treino para registrar as séries.</p>
-          <BotaoComecar treinoId={treinoId} />
+          <BotaoComecar
+            treinoId={treinoId}
+            aoComecar={() => {
+              avisar('');
+            }}
+          />
         </>
       )}
-      {dados?.estado === 'ok' && <ConteudoExercicio dados={dados} />}
+      {dados?.estado === 'ok' && <ConteudoExercicio key={dados.sessao.id} dados={dados} avisar={avisar} />}
     </>
   );
 }
