@@ -6,6 +6,7 @@ export { Carregando } from './Carregando';
 export { Cartao } from './Cartao';
 export { ContextoDados, type ValorContextoDados } from './contexto';
 export { useAgora, useGravar, useLeitura, useUsarBanco, type Leitura } from './dados';
+export { Desenho } from './Desenho';
 export { DialogoConfirmacao } from './DialogoConfirmacao';
 export { mensagemDoErro } from './erros';
 export { Link } from './Link';

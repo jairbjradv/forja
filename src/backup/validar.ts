@@ -72,6 +72,12 @@ export const MIGRACOES_BACKUP: Readonly<Partial<Record<number, MigracaoBackup>>>
       },
     };
   },
+  // 2 → 3: tabela do perfil. Vazia: o "Juntar" não tem o que escrever por cima do perfil daqui.
+  2: (raiz) => {
+    const tabelas = raiz.tabelas;
+    if (!ehObjetoSimples(tabelas)) return { ...raiz };
+    return { ...raiz, tabelas: { perfil: [], ...tabelas } };
+  },
 };
 
 const CHAVES_PERIGOSAS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);

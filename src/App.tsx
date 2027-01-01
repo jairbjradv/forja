@@ -11,12 +11,12 @@ import { mensagemDoErro } from './ui/erros';
 import { LimiteErro } from './ui/LimiteErro';
 import { avisarMudanca } from './ui/mudancas';
 import { ProvedorDados } from './ui/ProvedorDados';
-import { acharRota, useCaminho } from './ui/caminhos';
+import { acharRota, caminhoDoHash, navegar, useCaminho } from './ui/caminhos';
 import { Roteador } from './ui/Roteador';
 
 type Preparo = 'preparando' | 'pronto' | { readonly erro: string };
 
-/** Cria os 4 treinos da primeira abertura (uma vez) antes de mostrar as telas. */
+/** Cria os 4 treinos da primeira abertura (uma vez) e, nela, começa pelas boas-vindas. */
 function Casca() {
   const usar = useUsarBanco();
   const agora = useAgora();
@@ -29,7 +29,11 @@ function Casca() {
     usar((db) => semearTreinos(db, agora()))
       .then((criou) => {
         if (!ativo) return;
-        if (criou) avisarMudanca();
+        if (criou) {
+          avisarMudanca();
+          // Só na primeira abertura de todas: quem já usa o app nunca é levado às boas-vindas.
+          if (caminhoDoHash(window.location.hash) === '/') navegar('/montar', { substituir: true });
+        }
         setPreparo('pronto');
       })
       .catch((erro: unknown) => {

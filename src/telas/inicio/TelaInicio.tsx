@@ -15,6 +15,7 @@ import {
   useAgora,
   useLeitura,
 } from '../../ui';
+import { PainelPlano } from '../montar/PainelPlano';
 import { BotaoComecar } from '../treino/BotaoComecar';
 import { lerInicio, type DadosInicio, type ResumoTreino } from './dados';
 
@@ -177,8 +178,12 @@ export function TelaInicio() {
       )}
       {leitura.estado === 'pronto' && (
         <div className="pilha">
+          <PainelPlano />
           <CartaoDeHoje dados={leitura.dados} />
           <ListaDeTreinos dados={leitura.dados} />
+          <Link para="/montar" className="botao botao--texto">
+            Montar meu treino
+          </Link>
           <Link para="/volume" className="botao botao--texto">
             Volume semanal
           </Link>

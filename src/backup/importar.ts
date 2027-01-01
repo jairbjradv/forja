@@ -9,10 +9,12 @@
  *   JSON (campos em ordem alfabética) é maior. A regra é a mesma nos dois
  *   aparelhos, então juntar A em B ou B em A dá o mesmo resultado.
  *   Prioridade e calibração têm id fixo por músculo, então casam pelo músculo.
+ *   Exceção: os treinos vazios da primeira abertura tirados por "Montar meu
+ *   treino" continuam tirados (ver `sementeVazia`).
  *
  * Instantes vindos do arquivo nunca ficam no futuro: `atualizado_em`,
- * `lembrete_atualizado_em`, `inicio`, `fim`, `feita_em` e `ultimo_ajuste_em`
- * maiores que agora viram agora (como o corte é o mesmo, fim >= inicio se
+ * `lembrete_atualizado_em`, `inicio`, `fim`, `feita_em`, `ultimo_ajuste_em`,
+ * `inicio_nivel` e `adiado_em` maiores que agora viram agora (como o corte é o mesmo, fim >= inicio se
  * mantém). Assim um relógio adiantado no outro aparelho não faz as edições dele
  * vencerem as daqui. Registro com o mesmo conteúdo (ignorando `atualizado_em`
  * e os campos que vieram no futuro e foram trocados) não é regravado:
@@ -31,7 +33,18 @@ import { aguardar, emTransacao, proximoInstante } from '../dados/banco';
 import { ErroValidacao, MAX_REGISTROS } from '../dados/esquema';
 import { CAMPOS_NOVOS_V2 } from '../dados/migracoes';
 import { ErroIntegridade } from '../dados/repositorio';
-import { TABELAS, type Config, type NomeTabela, type RegistroBase, type TabelaDados, type Tabelas } from '../dados/tipos';
+import {
+  TABELAS,
+  type Config,
+  type NomeTabela,
+  type RegistroBase,
+  type Sessao,
+  type TabelaDados,
+  type Tabelas,
+  type Treino,
+  type TreinoExercicio,
+} from '../dados/tipos';
+import { exclusaoFraca, sementeIntocada } from '../semente/treinos';
 import { TAMANHO_MAXIMO_BYTES } from './formato';
 import { nomeDaTabela } from './resumo';
 import { MENSAGEM_TAMANHO, type BackupValidado } from './validar';
@@ -73,6 +86,7 @@ const INSTANTES: { readonly [T in NomeTabela]?: readonly (keyof Tabelas[T] & str
   sessao: ['inicio', 'fim'],
   serie: ['feita_em'],
   calibracao_musculo: ['ultimo_ajuste_em'],
+  perfil: ['inicio_nivel', 'adiado_em'],
   config: ['lembrete_atualizado_em', 'ultimo_backup_em'],
 };
 
@@ -200,6 +214,40 @@ function manterCamposLocais(tabela: TabelaDados, doArquivo: RegistroBase, atual:
     : junto;
 }
 
+/** O treino tem exercícios ou sessões (não excluídos). */
+function emUso(
+  treinoId: string,
+  linhas: readonly { readonly treino_id: string; readonly excluido: boolean }[],
+  sessoes: readonly { readonly treino_id: string; readonly excluido: boolean }[],
+): boolean {
+  return [...linhas, ...sessoes].some((r) => r.treino_id === treinoId && !r.excluido);
+}
+
+/**
+ * Os treinos vazios da primeira abertura que "Montar meu treino" tirou daqui ou de lá
+ * (exclusão fraca) não seguem a regra do mais novo, que os traria de volta:
+ * - 'manter': tirado aqui, e o arquivo só tem a versão vazia e intocada dele;
+ * - 'excluir': tirado lá, e o daqui está vazio e intocado.
+ * null = vale a regra comum.
+ */
+async function sementeVazia(
+  tx: IDBTransaction,
+  backup: BackupValidado,
+  doArquivo: Treino,
+  atual: Treino,
+): Promise<'manter' | 'excluir' | null> {
+  const manter = exclusaoFraca(atual) && !doArquivo.excluido && sementeIntocada(doArquivo);
+  const excluir = exclusaoFraca(doArquivo) && !atual.excluido && sementeIntocada(atual);
+  if (!manter && !excluir) return null;
+  if (emUso(atual.id, backup.tabelas.treino_exercicio, backup.tabelas.sessao)) return null;
+  if (manter) return 'manter';
+  const [linhas, sessoes] = await Promise.all([
+    aguardar(tx.objectStore('treino_exercicio').getAll() as IDBRequest<TreinoExercicio[]>),
+    aguardar(tx.objectStore('sessao').getAll() as IDBRequest<Sessao[]>),
+  ]);
+  return emUso(atual.id, linhas, sessoes) ? null : 'excluir';
+}
+
 /** Junta o backup ao que há no aparelho. Devolve quantos registros foram gravados. */
 export function juntar(db: IDBDatabase, backup: BackupValidado, agora: Date = new Date()): Promise<number> {
   const agoraIso = agora.toISOString();
@@ -219,7 +267,16 @@ export function juntar(db: IDBDatabase, backup: BackupValidado, agora: Date = ne
           atual !== undefined && backup.versao_original < 2
             ? manterCamposLocais(tabela, limitado.registro, atual)
             : limitado.registro;
-        if (atual === undefined || (!mesmoConteudo(registro, atual, trocados) && compararVersoes(registro, atual) > 0)) {
+        const semente =
+          tabela === 'treino' && atual !== undefined
+            ? await sementeVazia(tx, backup, registro as Treino, atual as Treino)
+            : null;
+        if (semente === 'manter') continue;
+        if (
+          atual === undefined ||
+          semente === 'excluir' ||
+          (!mesmoConteudo(registro, atual, trocados) && compararVersoes(registro, atual) > 0)
+        ) {
           store.put(registro);
           gravados++;
         }

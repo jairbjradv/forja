@@ -256,6 +256,8 @@ describe('navegação', () => {
     });
     const user = userEvent.setup();
     const banco = await bancoDeTeste(SEGUNDA);
+    // Aparelho que já abriu o app antes: só a primeira abertura leva às boas-vindas.
+    await semearTreinos(banco, SEGUNDA);
     window.location.hash = '';
     render(<App usar={(acao) => acao(banco)} agora={() => SEGUNDA} />);
     await user.click(await screen.findByRole('link', { name: 'Evolução' }));

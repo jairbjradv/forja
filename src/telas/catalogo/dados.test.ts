@@ -3,10 +3,19 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EntradaCatalogo } from '../../catalogo/converter';
 import { ErroIntegridade, listarAtivos } from '../../dados/repositorio';
 import { idTreinoSemente, semearTreinos } from '../../semente/treinos';
-import { bancoDeTeste } from '../../test/dados';
+import { bancoDeTeste, primeiro } from '../../test/dados';
+import { gravarBruto } from '../../test/sessaoExercicio';
 import { SEGUNDA } from '../../test/ui';
 import { valoresDoCatalogo, type ValoresExercicio } from './conversao';
-import { JaNoTreino, NomeEmUso, adicionarDoCatalogo, excluirExercicio, salvarExercicio, type PedidoSalvar } from './dados';
+import {
+  JaNoTreino,
+  NomeEmUso,
+  adicionarDoCatalogo,
+  definirAlternativaDoCatalogo,
+  excluirExercicio,
+  salvarExercicio,
+  type PedidoSalvar,
+} from './dados';
 
 const UPPER_A = idTreinoSemente(0);
 const LOWER_A = idTreinoSemente(1);
@@ -19,7 +28,6 @@ const HACK: EntradaCatalogo = {
   s: 'alta',
   m: 'quadriceps',
   x: [],
-  o: 'opengym',
 };
 
 async function novoBanco() {
@@ -84,22 +92,59 @@ describe('adicionarDoCatalogo: uma transação só', () => {
     expect(await contagens(banco)).toEqual({ exercicios: 1, ligacoes: 2 });
   });
 
-  it('recusa o nome de um exercício já cadastrado à mão (sem acento nem maiúsculas) e não grava nada', async () => {
+  it('reaproveita, sem alterar, o exercício feito à mão com o mesmo nome (sem acento nem maiúsculas)', async () => {
     const banco = await novoBanco();
-    await salvarExercicio(banco, pedido(crypto.randomUUID(), 'AGACHAMENTO HACK (MAQUINA)', { treinos: new Map() }), SEGUNDA);
-    await expect(adicionarDoCatalogo(banco, HACK, UPPER_A, 3, SEGUNDA)).rejects.toBeInstanceOf(NomeEmUso);
-    expect(await contagens(banco)).toEqual({ exercicios: 1, ligacoes: 0 });
+    const meu = await salvarExercicio(
+      banco,
+      pedido(crypto.randomUUID(), '', {
+        valores: { ...valores('AGACHAMENTO HACK (MAQUINA)'), equipamento: 'smith', principais: ['gluteos'], incremento: 5 },
+        treinos: new Map(),
+      }),
+      SEGUNDA,
+    );
+    const usado = await adicionarDoCatalogo(banco, HACK, UPPER_A, 3, SEGUNDA);
+    expect(usado).toEqual(meu);
+    expect(await listarAtivos(banco, 'exercicio')).toEqual([meu]);
+    expect(primeiro(await listarAtivos(banco, 'treino_exercicio')).exercicio_id).toBe(meu.id);
+    await expect(adicionarDoCatalogo(banco, HACK, UPPER_A, 3, SEGUNDA)).rejects.toBeInstanceOf(JaNoTreino);
+    expect(await contagens(banco)).toEqual({ exercicios: 1, ligacoes: 1 });
   });
 
-  it('dois toques ao mesmo tempo com o nome já em uso: ambos recusados, nada criado', async () => {
+  it('como alternativa, também reaproveita o de mesmo nome', async () => {
     const banco = await novoBanco();
-    await salvarExercicio(banco, pedido(crypto.randomUUID(), 'Agachamento hack (máquina)', { treinos: new Map() }), SEGUNDA);
+    const principal = await salvarExercicio(banco, pedido(crypto.randomUUID(), 'Leg press'), SEGUNDA);
+    const meu = await salvarExercicio(
+      banco,
+      pedido(crypto.randomUUID(), 'agachamento hack (maquina)', { treinos: new Map() }),
+      SEGUNDA,
+    );
+    const usado = await definirAlternativaDoCatalogo(banco, HACK, UPPER_A, principal.id, SEGUNDA);
+    expect(usado).toEqual(meu);
+    expect(primeiro(await listarAtivos(banco, 'treino_exercicio')).alternativa_id).toBe(meu.id);
+    expect((await contagens(banco)).exercicios).toBe(2);
+    // Já é a alternativa: adicionar de novo como principal é recusado.
+    await expect(adicionarDoCatalogo(banco, HACK, UPPER_A, 3, SEGUNDA)).rejects.toBeInstanceOf(JaNoTreino);
+  });
+
+  it('com dois exercícios de mesmo nome, o que está no treino conta: continua avisando', async () => {
+    const banco = await novoBanco();
+    const doTreino = await salvarExercicio(banco, pedido(crypto.randomUUID(), HACK.p), SEGUNDA);
+    // Só acontece ao juntar backups: o cadastro recusa nome repetido.
+    for (const id of ['00000000-0000-4000-8000-000000000001', 'ffffffff-ffff-4fff-8fff-ffffffffffff']) {
+      await gravarBruto(banco, 'exercicio', { ...doTreino, id });
+    }
+    await expect(adicionarDoCatalogo(banco, HACK, UPPER_A, 3, SEGUNDA)).rejects.toBeInstanceOf(JaNoTreino);
+  });
+
+  it('dois toques ao mesmo tempo com um exercício próprio de mesmo nome: uma ligação só', async () => {
+    const banco = await novoBanco();
+    await salvarExercicio(banco, pedido(crypto.randomUUID(), HACK.p, { treinos: new Map() }), SEGUNDA);
     const resultados = await Promise.allSettled([
       adicionarDoCatalogo(banco, HACK, UPPER_A, 3, SEGUNDA),
       adicionarDoCatalogo(banco, HACK, UPPER_A, 3, SEGUNDA),
     ]);
-    expect(resultados.map((r) => r.status)).toEqual(['rejected', 'rejected']);
-    expect(await contagens(banco)).toEqual({ exercicios: 1, ligacoes: 0 });
+    expect(resultados.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await contagens(banco)).toEqual({ exercicios: 1, ligacoes: 1 });
   });
 
   it('o exercício que veio do catálogo é reaproveitado por catalogo_id, sem conferir o nome', async () => {
@@ -216,4 +261,33 @@ describe('excluirExercicio: uma transação só', () => {
     await expect(excluirExercicio(banco, id, SEGUNDA)).resolves.toBeUndefined();
     await expect(excluirExercicio(banco, 'nao-existe', SEGUNDA)).resolves.toBeUndefined();
   });
+});
+
+describe('exercício vindo do catálogo anterior (outro id)', () => {
+  const antigo = (nome: string): ValoresExercicio => ({ ...valoresDoCatalogo(HACK), catalogoId: '0755', nome });
+  const novo: EntradaCatalogo = { ...HACK, i: 'f140', p: 'Agachamento hack (máquina)' };
+
+  async function comAntigo() {
+    const banco = await novoBanco();
+    const exercicio = await salvarExercicio(
+      banco,
+      pedido('00000000-0000-4000-8000-000000000009', '', { valores: antigo('agachamento hack (maquina)') }),
+      SEGUNDA,
+    );
+    return { banco, exercicio };
+  }
+
+  it('é reaproveitado pelo nome em outro treino, sem mudar o registro', async () => {
+    const { banco, exercicio } = await comAntigo();
+    const usado = await adicionarDoCatalogo(banco, novo, LOWER_A, 3, SEGUNDA);
+    expect(usado).toEqual(exercicio);
+    expect(await contagens(banco)).toEqual({ exercicios: 1, ligacoes: 2 });
+  });
+
+  it('não entra duas vezes no mesmo treino', async () => {
+    const { banco } = await comAntigo();
+    await expect(adicionarDoCatalogo(banco, novo, UPPER_A, 3, SEGUNDA)).rejects.toBeInstanceOf(JaNoTreino);
+    expect(await contagens(banco)).toEqual({ exercicios: 1, ligacoes: 1 });
+  });
+
 });

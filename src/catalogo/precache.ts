@@ -18,6 +18,17 @@ export function chunksDoCatalogo(arquivos: readonly string[]): string[] {
   return arquivos.filter((arquivo) => /^assets\/catalogo-[^/]+\.js$/.test(arquivo));
 }
 
+/**
+ * Problemas dos desenhos no build: cada caminho esperado (`desenhos/f001.svg`…) precisa existir
+ * em `dist/` e estar no pré-cache, senão a imagem falta offline sem nenhum aviso.
+ */
+export function problemasDosDesenhos(sw: string, arquivos: readonly string[], esperados: readonly string[]): string[] {
+  return esperados.flatMap((caminho) => {
+    if (!arquivos.includes(caminho)) return [`desenho ausente em dist/: ${caminho}`];
+    return estaNoPrecache(sw, caminho) ? [] : [`desenho fora do pré-cache do sw.js: ${caminho}`];
+  });
+}
+
 /** O `sw.js` lista este arquivo na lista de pré-cache (`{url:"assets/x.js",revision:…}`)? */
 export function estaNoPrecache(sw: string, arquivo: string): boolean {
   return sw.includes(`url:"${arquivo}"`) || sw.includes(`url:'${arquivo}'`);

@@ -239,7 +239,7 @@ describe('SecaoBackup: importar', () => {
     expect(resumo).toHaveTextContent(/Exportado em12\/12\/2026/);
 
     await usuario.click(screen.getByRole('button', { name: 'Juntar' }));
-    expect(await screen.findByText('Backup juntado: 12 registro(s) atualizado(s).')).toBeInTheDocument();
+    expect(await screen.findByText('Backup juntado: 13 registro(s) atualizado(s).')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Resumo do arquivo' })).not.toBeInTheDocument();
     // o foco chega depois da renderização (assíncrono em máquina lenta)
     await waitFor(() => {

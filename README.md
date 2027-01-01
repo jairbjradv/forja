@@ -33,6 +33,7 @@ npm run build       # build de produção em dist/
 npm run check:dist  # verifica CSP e ausência de scripts inline no build
 npm run preview     # serve o build em http://localhost:4173/forja/
 npm run icons       # regenera os ícones PNG a partir de public/favicon.svg
+npm run catalogo -- <pasta>  # regenera catálogo e desenhos (fontes fora do repositório)
 ```
 
 Segurança: o app se recusa a rodar dentro de outro site (iframe). A origem
@@ -43,5 +44,9 @@ então não publique outro projeto Pages nela sem domínio próprio.
 
 Copyright (C) 2026 jairbjradv e colaboradores.
 Distribuído sob a **GNU AGPL-3.0-or-later** — ver [LICENSE](LICENSE).
-Créditos e licenças de terceiros (openGym, ExerciseDB/exercises-dataset, MuscleMap) estão em
+Créditos e licenças de terceiros (Everkinetic, free-exercise-db, openGym, React, Workbox) estão em
 [NOTICE.md](NOTICE.md).
+
+Ilustrações: [Everkinetic](https://github.com/everkinetic/data), de Greg Priday,
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), modificadas (ver `NOTICE.md`).
+Ficam em `public/desenhos/`, sob a licença própria delas (não a AGPL do código).

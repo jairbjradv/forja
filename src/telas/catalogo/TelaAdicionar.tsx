@@ -7,6 +7,7 @@ import {
   CabecalhoTela,
   Carregando,
   Cartao,
+  Desenho,
   Link,
   MensagemStatus,
   ROTULO_EQUIPAMENTO,
@@ -23,8 +24,8 @@ import { RESULTADOS_POR_VEZ, buscar, criarIndice, type ItemIndice } from './busc
 import { valoresDoCatalogo } from './conversao';
 import {
   JaNoTreino,
-  NomeEmUso,
   adicionarDoCatalogo,
+  cadastradoPara,
   definirAlternativaDoCatalogo,
   lerAdicionar,
   type DadosAdicionar,
@@ -39,7 +40,7 @@ const ROTULO_ESTABILIDADE = { alta: 'alta', media: 'média', baixa: 'baixa' } as
 
 /** O exercício do catálogo já está cadastrado e já faz parte deste treino. */
 function jaEstaNoTreino(dados: DadosAdicionar, entrada: EntradaCatalogo): boolean {
-  const existente = dados.doCatalogo.get(entrada.i);
+  const existente = cadastradoPara(dados.cadastrados, entrada);
   return existente !== undefined && dados.noTreino.has(existente.id);
 }
 
@@ -51,23 +52,21 @@ type EstadoCatalogo =
   | { readonly estado: 'pronto'; readonly indice: readonly ItemIndice[] };
 
 function detalhe(entrada: EntradaCatalogo): string {
-  const equipamento = ROTULO_EQUIPAMENTO[entrada.q ?? 'outros'];
-  const musculo = entrada.m === null ? 'Cardio' : ROTULO_MUSCULO[entrada.m];
-  return `${equipamento} · ${musculo}`;
+  return `${ROTULO_EQUIPAMENTO[entrada.q]} · ${ROTULO_MUSCULO[entrada.m]}`;
 }
 
 interface BuscaProps {
   readonly indice: readonly ItemIndice[];
   readonly treinoId: string;
   readonly noTreino: ReadonlySet<string>;
-  readonly doCatalogo: DadosAdicionar['doCatalogo'];
+  readonly cadastrados: DadosAdicionar['cadastrados'];
   readonly campoRef: RefObject<HTMLInputElement | null>;
   readonly onEscolher: (entrada: EntradaCatalogo) => void;
   /** Falso ao escolher alternativa: criar exercício novo poria uma linha a mais no treino. */
   readonly podeCriar: boolean;
 }
 
-function BuscaCatalogo({ indice, treinoId, noTreino, doCatalogo, campoRef, onEscolher, podeCriar }: BuscaProps) {
+function BuscaCatalogo({ indice, treinoId, noTreino, cadastrados, campoRef, onEscolher, podeCriar }: BuscaProps) {
   const idCampo = useId();
   const [termo, setTermo] = useState('');
   const [regiao, setRegiao] = useState<Regiao | null>(null);
@@ -138,7 +137,7 @@ function BuscaCatalogo({ indice, treinoId, noTreino, doCatalogo, campoRef, onEsc
 
       <ul className="lista-cartoes catalogo-resultados">
         {visiveis.map((entrada) => {
-          const existente = doCatalogo.get(entrada.i);
+          const existente = cadastradoPara(cadastrados, entrada);
           const jaNoTreino = existente !== undefined && noTreino.has(existente.id);
           return (
             <li key={entrada.i}>
@@ -149,10 +148,16 @@ function BuscaCatalogo({ indice, treinoId, noTreino, doCatalogo, campoRef, onEsc
                   onEscolher(entrada);
                 }}
               >
-                <span className="catalogo-resultado__nome">{entrada.p}</span>
-                <span className="catalogo-resultado__detalhe">
-                  {detalhe(entrada)}
-                  {jaNoTreino && ' · já está neste treino'}
+                {/* A moldura existe mesmo sem desenho: os nomes ficam alinhados. */}
+                <span className="catalogo-resultado__moldura">
+                  <Desenho catalogoId={entrada.i} miniatura="catalogo-resultado__desenho" />
+                </span>
+                <span className="catalogo-resultado__texto">
+                  <span className="catalogo-resultado__nome">{entrada.p}</span>
+                  <span className="catalogo-resultado__detalhe">
+                    {detalhe(entrada)}
+                    {jaNoTreino && ' · já está neste treino'}
+                  </span>
                 </span>
               </button>
             </li>
@@ -230,9 +235,7 @@ function PainelEscolha({
         texto:
           erro instanceof JaNoTreino
             ? `${entrada.p} já está neste treino.`
-            : erro instanceof NomeEmUso
-              ? 'Já existe um exercício com este nome. Toque em Ajustar para dar outro nome.'
-              : mensagemDoErro(erro, 'adicionar o exercício'),
+            : mensagemDoErro(erro, 'adicionar o exercício'),
         erro: true,
       });
     }
@@ -244,12 +247,13 @@ function PainelEscolha({
         <h2 id={idTitulo} ref={titulo} tabIndex={-1} className="catalogo-painel__titulo">
           {entrada.p}
         </h2>
+        <Desenho catalogoId={entrada.i} />
         <p className="catalogo-painel__detalhe">
           {detalhe(entrada)}
-          {entrada.q !== null && ` · estabilidade ${ROTULO_ESTABILIDADE[valores.estabilidade]}`}
+          {` · estabilidade ${ROTULO_ESTABILIDADE[valores.estabilidade]}`}
         </p>
         <p className="catalogo-painel__detalhe">
-          Principal: {ROTULO_MUSCULO[valores.principais[0] ?? 'outros']}
+          Principal: {ROTULO_MUSCULO[entrada.m]}
           {secundarios !== '' && `. Secundários (conta ½): ${secundarios}`}.
         </p>
         <Stepper
@@ -318,9 +322,7 @@ function PainelAlternativa({ entrada, treinoId, principalId, jaNoTreino, onCance
         texto:
           erro instanceof JaNoTreino
             ? `${entrada.p} já está neste treino.`
-            : erro instanceof NomeEmUso
-              ? 'Já existe um exercício seu com este nome. Escolha-o na lista "Alternativa (ou)".'
-              : mensagemDoErro(erro, 'escolher a alternativa'),
+            : mensagemDoErro(erro, 'escolher a alternativa'),
         erro: true,
       });
     }
@@ -332,6 +334,7 @@ function PainelAlternativa({ entrada, treinoId, principalId, jaNoTreino, onCance
         <h2 id={idTitulo} ref={titulo} tabIndex={-1} className="catalogo-painel__titulo">
           {entrada.p}
         </h2>
+        <Desenho catalogoId={entrada.i} />
         <p className="catalogo-painel__detalhe">{detalhe(entrada)}</p>
         {jaNoTreino && <p className="texto-aviso">Este exercício já está no treino.</p>}
         <MensagemStatus mensagem={mensagem.texto} erro={mensagem.erro} />
@@ -445,7 +448,7 @@ export function TelaAdicionar({ treinoId, alternativaDe }: TelaAdicionarProps) {
                 indice={catalogo.indice}
                 treinoId={treinoId}
                 noTreino={dados.noTreino}
-                doCatalogo={dados.doCatalogo}
+                cadastrados={dados.cadastrados}
                 campoRef={campoBusca}
                 onEscolher={setEscolhida}
                 podeCriar={alternativaDe === undefined}
@@ -468,7 +471,7 @@ export function TelaAdicionar({ treinoId, alternativaDe }: TelaAdicionarProps) {
               entrada={escolhida}
               nomeDoTreino={treino.nome}
               treinoId={treinoId}
-              jaCadastrado={dados.doCatalogo.has(escolhida.i)}
+              jaCadastrado={cadastradoPara(dados.cadastrados, escolhida) !== undefined}
               jaNoTreino={jaEstaNoTreino(dados, escolhida)}
               series={series}
               onSeries={setSeries}

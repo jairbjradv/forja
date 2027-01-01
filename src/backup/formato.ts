@@ -14,7 +14,7 @@ import { MAX_REGISTROS, tokensPorRegistro } from '../dados/esquema';
 import { TABELAS, type ConteudoTabelas } from '../dados/tipos';
 
 export const FORMATO_BACKUP = 'forja-backup';
-export const VERSAO_BACKUP = 2;
+export const VERSAO_BACKUP = 3;
 
 export interface ArquivoBackup {
   readonly formato: typeof FORMATO_BACKUP;
@@ -39,8 +39,8 @@ export const ITENS_MAXIMOS_ANINHADOS = 16;
 export const MAIOR_TABELA = Math.max(...Object.values(MAX_REGISTROS));
 
 /**
- * Aninhamento máximo de objetos/listas. O formato usa 5 níveis
- * (raiz → tabelas → lista → registro → lista de músculos); a folga cobre
+ * Aninhamento máximo de objetos/listas. O formato usa 6 níveis
+ * (raiz → tabelas → lista → perfil → lista de ênfases → item); a folga cobre
  * formatos antigos. Conferido no texto, antes do JSON.parse.
  */
 export const PROFUNDIDADE_MAXIMA = 8;

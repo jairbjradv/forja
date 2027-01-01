@@ -21,6 +21,7 @@
 import { aguardar, emTransacao, proximoInstante } from './banco';
 import { GRUPOS_MUSCULARES, TABELAS, type Config, type DadosNovos, type NomeTabela, type TabelaDados, type Tabelas } from './tipos';
 import {
+  ID_PERFIL,
   MAX_REGISTROS,
   REFERENCIAS,
   criarContexto,
@@ -77,8 +78,9 @@ function contextoDaGravacao(atualizado_em: string): Contexto {
   return criarContexto(new Date(atualizado_em));
 }
 
-/** Id de um registro novo: fixo nas tabelas por músculo, aleatório nas demais. */
+/** Id de um registro novo: fixo no perfil e nas tabelas por músculo, aleatório nas demais. */
 function idNovo(tabela: TabelaDados, dados: object): string {
+  if (tabela === 'perfil') return ID_PERFIL;
   if (ehTabelaPorMusculo(tabela) && 'musculo' in dados && ehGrupo(dados.musculo)) {
     return idDoMusculo(tabela, dados.musculo);
   }
@@ -282,10 +284,10 @@ export interface UsoDaTabela {
 
 /**
  * Tabelas de dados com uso a partir de `fracao` do limite (padrão 90%), para a
- * interface avisar antes de travar. A config (sempre 1 de 1) não entra.
+ * interface avisar antes de travar. A config e o perfil (no máximo 1 de 1) não entram.
  */
 export function pertoDoLimite(db: IDBDatabase, fracao = 0.9): Promise<UsoDaTabela[]> {
-  const tabelas = TABELAS.filter((t) => t !== 'config');
+  const tabelas = TABELAS.filter((t) => t !== 'config' && t !== 'perfil');
   return emTransacao(db, tabelas, 'readonly', async (tx) => {
     const perto: UsoDaTabela[] = [];
     for (const tabela of tabelas) {

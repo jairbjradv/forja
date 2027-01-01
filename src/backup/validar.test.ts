@@ -46,7 +46,7 @@ describe('analisarBackup: arquivo válido', () => {
   });
 
   it('o backup de exemplo do formato 1 continua sendo lido', () => {
-    expect(analisarBackup(amostraV1, AGORA).tabelas).toEqual(amostra());
+    expect(analisarBackup(amostraV1, AGORA).tabelas).toEqual({ ...amostra(), perfil: [] });
   });
 
   it('colchetes e aspas escapadas dentro de textos não contam como aninhamento', () => {

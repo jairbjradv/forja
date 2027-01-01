@@ -71,6 +71,13 @@ export const MIGRACOES: readonly Migracao[] = [
       }
     },
   },
+  {
+    versao: 4,
+    descricao: 'cria a store do perfil (boas-vindas e nível do treino montado)',
+    aplicar(db) {
+      db.createObjectStore('perfil', { keyPath: 'id' });
+    },
+  },
 ];
 
 /** Confere que as migrações vão de 1 a N sem buracos e devolve N. */

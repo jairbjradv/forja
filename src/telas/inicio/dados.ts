@@ -1,7 +1,7 @@
 import { lerConfig, listarAtivos } from '../../dados/repositorio';
 import type { MusculoExercicio, Treino } from '../../dados/tipos';
 import { ehEmAndamento, ultimasSeries } from '../../sessao/sessao';
-import { ordenarTreinos, proximoTreino, treinoDeHoje, type ProximoTreino } from '../../sessao/hoje';
+import { idsDoPlano, ordenarTreinos, proximoTreino, treinoDeHoje, type ProximoTreino } from '../../sessao/hoje';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 
@@ -53,13 +53,14 @@ export function situacaoDoBackup(ultimoBackupEm: string | null, lembreteDias: nu
 }
 
 export async function lerInicio(db: IDBDatabase, agora: Date): Promise<DadosInicio> {
-  const [treinos, ligacoes, exercicios, sessoes, series, config] = await Promise.all([
+  const [treinos, ligacoes, exercicios, sessoes, series, config, doPlano] = await Promise.all([
     listarAtivos(db, 'treino'),
     listarAtivos(db, 'treino_exercicio'),
     listarAtivos(db, 'exercicio'),
     listarAtivos(db, 'sessao'),
     listarAtivos(db, 'serie'),
     lerConfig(db),
+    idsDoPlano(db),
   ]);
   const exercicioPorId = new Map(exercicios.map((e) => [e.id, e]));
   const ultimas = ultimasSeries(series);
@@ -89,8 +90,8 @@ export async function lerInicio(db: IDBDatabase, agora: Date): Promise<DadosInic
 
   const resumos = ordenarTreinos(treinos).map(resumir);
   const resumoDe = (treino: Treino): ResumoTreino | undefined => resumos.find((r) => r.treino.id === treino.id);
-  const deHoje = treinoDeHoje(treinos, agora);
-  const seguinte = proximoTreino(treinos, agora);
+  const deHoje = treinoDeHoje(treinos, agora, doPlano);
+  const seguinte = proximoTreino(treinos, agora, doPlano);
   const resumoSeguinte = seguinte === undefined ? undefined : resumoDe(seguinte.treino);
 
   return {

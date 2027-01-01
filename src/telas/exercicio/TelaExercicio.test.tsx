@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { UsarBanco } from '../../dados/banco';
 import { gravarDescansoS, gravarTimer, lerTimer } from '../../dados/estadoLocal';
-import { criar, listarAtivos, obter } from '../../dados/repositorio';
+import { atualizar, criar, listarAtivos, obter } from '../../dados/repositorio';
 import { iniciarTimer } from '../../regras';
 import { SEGUNDA } from '../../test/ui';
 import {
@@ -194,6 +194,28 @@ describe('cabeçalho, referência e sessão', () => {
     expect(screen.queryByRole('button', { name: 'Concluir série' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Editar exercício' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voltar ao treino' })).toHaveAttribute('href', `#/treino/${UPPER_A}`);
+  });
+
+  it('mostra o desenho pelo id do catálogo ou, sem ele, pelo nome, sem gravar nada', async () => {
+    const { banco, exercicio } = await bancoComExercicio();
+    await comecarTreino(banco);
+    const desenhoDe = async (mudanca: { nome: string; catalogo_id: string | null }) => {
+      const gravado = await atualizar(banco, 'exercicio', exercicio.id, mudanca, SEGUNDA);
+      const { unmount } = abrir(banco, exercicio.id);
+      await screen.findByRole('button', { name: 'Concluir série' });
+      const fontes = screen.queryAllByRole('img').map((i) => i.getAttribute('src'));
+      unmount();
+      expect(await obter(banco, 'exercicio', exercicio.id)).toEqual(gravado);
+      return fontes;
+    };
+    const par = (numero: string): string[] =>
+      ['relaxation', 'tension'].map((posicao) => `${import.meta.env.BASE_URL}desenhos/${numero}-${posicao}.svg`);
+    // "Cadeira extensora" é o f133 do catálogo.
+    expect(await desenhoDe({ nome: 'CADEIRA  extensora', catalogo_id: null })).toEqual(par('0142'));
+    expect(await desenhoDe({ nome: 'Cadeira extensora', catalogo_id: '0585' })).toEqual(par('0142'));
+    expect(await desenhoDe({ nome: 'Extensora da academia', catalogo_id: 'f133' })).toEqual(par('0142'));
+    expect(await desenhoDe({ nome: 'Extensora da academia', catalogo_id: null })).toEqual([]);
+    expect(await desenhoDe({ nome: 'Rosca Bayesian', catalogo_id: null })).toEqual([]);
   });
 
   it('não usa estilo inline (CSP)', async () => {

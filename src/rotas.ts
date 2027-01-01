@@ -13,6 +13,7 @@ const TelaNovoExercicio = lazy(() =>
   import('./telas/catalogo/TelaNovoExercicio').then((m) => ({ default: m.TelaNovoExercicio })),
 );
 
+const TelaMontar = lazy(() => import('./telas/montar/TelaMontar').then((m) => ({ default: m.TelaMontar })));
 const TelaPlano = lazy(() => import('./telas/treino/TelaPlano').then((m) => ({ default: m.TelaPlano })));
 const TelaVolume = lazy(() => import('./telas/volume/TelaVolume').then((m) => ({ default: m.TelaVolume })));
 const TelaCargas = lazy(() => import('./telas/evolucao/TelaCargas').then((m) => ({ default: m.TelaCargas })));
@@ -57,6 +58,7 @@ export const ROTAS: readonly Rota[] = [
     padrao: '/exercicio/:exercicioId/editar',
     elemento: ({ exercicioId = '' }) => createElement(TelaNovoExercicio, { exercicioId }),
   },
+  { padrao: '/montar', elemento: () => createElement(TelaMontar) },
   { padrao: '/volume', abas: true, elemento: () => createElement(TelaVolume) },
   { padrao: '/evolucao', abas: true, elemento: () => createElement(TelaCargas) },
   {

@@ -1,63 +1,64 @@
 import { describe, expect, it } from 'vitest';
-import { EQUIPAMENTOS, ESTABILIDADES, MUSCULOS_EXERCICIO } from '../dados/tipos';
+import licenca from '../../public/desenhos/LICENSE?raw';
+import { EQUIPAMENTOS, ESTABILIDADES, GRUPOS_MUSCULARES } from '../dados/tipos';
 import catalogo from './catalogo.json';
 import { carregarCatalogo } from './carregar';
 import type { EntradaCatalogo } from './converter';
-import instrucoes from './instrucoes.json';
+import { arquivosDoDesenho, problemasDoSvg } from './desenhos';
 
-// O JSON é a saída versionada de `npm run catalogo`; aqui só se confere a integridade.
+// O JSON e os desenhos são a saída versionada de `npm run catalogo`; aqui só se confere a integridade.
 const entradas = catalogo as EntradaCatalogo[];
+const arquivos = import.meta.glob<string>('../../public/desenhos/*.svg', { query: '?raw', import: 'default', eager: true });
+// Só os nomes: nada é carregado.
+const publicados = Object.keys(import.meta.glob('../../public/desenhos/*.{svg,png}', { query: '?url' })).map((caminho) =>
+  caminho.replace('../../public/', ''),
+);
+const svgs = new Map(Object.entries(arquivos).map(([caminho, svg]) => [caminho.replace('../../public/', ''), svg]));
 
 describe('catalogo.json versionado', () => {
-  it('tem 5.632 entradas, com ids únicos e ordenados', () => {
-    const ids = entradas.map((e) => e.i);
-    expect(ids).toHaveLength(5632);
-    expect(new Set(ids).size).toBe(5632);
-    expect(ids).toEqual([...ids].sort());
+  it('tem os 203 exercícios, de f001 a f203, em ordem', () => {
+    expect(entradas.map((e) => e.i)).toEqual(Array.from({ length: 203 }, (_, n) => `f${String(n + 1).padStart(3, '0')}`));
   });
 
-  it('todas as entradas têm nomes, enums e origem válidos', () => {
-    const musculos: readonly (string | null)[] = [...MUSCULOS_EXERCICIO, null];
-    const equipamentos: readonly (string | null)[] = [...EQUIPAMENTOS, null];
-    const estabilidades: readonly (string | null)[] = [...ESTABILIDADES, null];
+  it('todas as entradas têm só os campos esperados, com nomes e enums válidos', () => {
+    const musculos: readonly string[] = GRUPOS_MUSCULARES;
     const invalidas = entradas.filter(
       (e) =>
+        Object.keys(e).sort().join() !== 'e,i,m,p,q,s,x' ||
         e.p.trim() === '' ||
         e.e.trim() === '' ||
-        !equipamentos.includes(e.q) ||
-        !estabilidades.includes(e.s) ||
-        (e.q === null) !== (e.s === null) ||
+        !EQUIPAMENTOS.includes(e.q) ||
+        !ESTABILIDADES.includes(e.s) ||
         !musculos.includes(e.m) ||
-        e.x.some((x) => !MUSCULOS_EXERCICIO.includes(x) || x === e.m) ||
+        e.x.some((x) => !musculos.includes(x) || x === e.m) ||
         new Set(e.x).size !== e.x.length,
     );
     expect(invalidas).toEqual([]);
-  });
-
-  it('conta 1.322 do exercisedb e 4.310 do opengym', () => {
-    expect(entradas.filter((e) => e.o === 'exercisedb')).toHaveLength(1322);
-    expect(entradas.filter((e) => e.o === 'opengym')).toHaveLength(4310);
-  });
-
-  it('não tem mídia nem links em nenhum arquivo versionado', () => {
-    const proibido = /media\/|\.webp|\.mp4|http/i;
-    expect(proibido.test(JSON.stringify(catalogo))).toBe(false);
-    expect(proibido.test(JSON.stringify(instrucoes))).toBe(false);
+    expect(new Set(entradas.map((e) => e.p.toLowerCase())).size).toBe(entradas.length);
   });
 });
 
-describe('instrucoes.json versionado', () => {
-  it('tem as mesmas chaves do catálogo, com idioma e passos válidos', () => {
-    const mapa = instrucoes as unknown as Record<string, [string, string[]]>;
-    // Chaves numéricas saem em ordem numérica no JSON (regra do JavaScript): compara como conjunto.
-    expect(Object.keys(mapa).sort()).toEqual(entradas.map((e) => e.i));
-    const invalidas = Object.values(mapa).filter(([idioma, passos]) => !['pt', 'en'].includes(idioma) || passos.length === 0);
-    expect(invalidas).toEqual([]);
+describe('desenhos publicados', () => {
+  const comDesenho = entradas.filter((e) => arquivosDoDesenho(e.i) !== null);
+  const esperados = [...new Set(comDesenho.flatMap((e) => arquivosDoDesenho(e.i) ?? []))].sort();
+
+  it('há um arquivo para cada posição prometida, e nenhum a mais', () => {
+    expect(comDesenho).toHaveLength(115);
+    expect([...publicados].sort()).toEqual(esperados);
+  });
+
+  it('nenhum SVG tem código, estilo ou referência externa', () => {
+    expect([...svgs].filter(([, svg]) => problemasDoSvg(svg).length > 0).map(([caminho]) => caminho)).toEqual([]);
+  });
+
+  it('a pasta leva a licença e o crédito dos desenhos', () => {
+    expect(licenca).toContain('Everkinetic, de Greg Priday');
+    expect(licenca).toContain('CC BY-SA 4.0');
   });
 });
 
 describe('carregarCatalogo', () => {
   it('carrega o mesmo conteúdo do arquivo', async () => {
-    expect(await carregarCatalogo()).toHaveLength(5632);
+    expect(await carregarCatalogo()).toEqual(catalogo);
   });
 });

@@ -2,7 +2,7 @@ import { listarAtivos, obter } from '../../dados/repositorio';
 import type { Exercicio, Sessao, Treino } from '../../dados/tipos';
 import { lerRecuperacao } from '../../recuperacao/leitura';
 import { seriesNoDeload } from '../../regras/fadiga';
-import { treinoDeHoje } from '../../sessao/hoje';
+import { idsDoPlano, treinoDeHoje } from '../../sessao/hoje';
 import { sessaoEmAndamento, sessaoPendente } from '../../sessao/sessao';
 import { alternativasEfetivas } from './plano';
 
@@ -51,11 +51,12 @@ export async function lerTreino(
     return { treino: null, itens: [], sessao: null, pendente: null, seriesNaSessao: 0, ehHoje: false };
   }
 
-  const [ligacoes, exercicios, treinos, emAndamento] = await Promise.all([
+  const [ligacoes, exercicios, treinos, emAndamento, doPlano] = await Promise.all([
     listarAtivos(db, 'treino_exercicio'),
     listarAtivos(db, 'exercicio'),
     listarAtivos(db, 'treino'),
     sessaoEmAndamento(db, treinoId, agora),
+    idsDoPlano(db),
   ]);
   const pendente = emAndamento === null ? await sessaoPendente(db, treinoId, agora) : null;
   const sessao = emAndamento ?? (incluirPendente ? pendente : null);
@@ -87,6 +88,6 @@ export async function lerTreino(
       alternativa,
     });
   }
-  const ehHoje = treinoDeHoje(treinos, agora)?.id === treinoId;
+  const ehHoje = treinoDeHoje(treinos, agora, doPlano)?.id === treinoId;
   return { treino, itens, sessao, pendente, seriesNaSessao: series.length, ehHoje };
 }

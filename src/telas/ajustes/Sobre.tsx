@@ -35,6 +35,17 @@ export function Sobre() {
           Créditos
         </button>
       </p>
+      <p className="sobre__ilustracoes">
+        Ilustrações:{' '}
+        <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener noreferrer">
+          Everkinetic
+        </a>
+        , de Greg Priday,{' '}
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">
+          CC BY-SA 4.0
+        </a>{' '}
+        (imagens modificadas).
+      </p>
       <div id={idCreditos} hidden={!creditosAbertos}>
         <AvisoLicencas />
       </div>

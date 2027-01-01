@@ -19,9 +19,13 @@ import {
   ESTABILIDADES,
   GRUPOS_MUSCULARES,
   MUSCULOS_EXERCICIO,
+  NIVEIS_EXPERIENCIA,
+  NIVEIS_PLANO,
   NIVEIS_PRIORIDADE,
+  PREFERENCIAS_EQUIPAMENTO,
   SINAIS_CALIBRACAO,
   TIPOS_SERIE,
+  type AntesDaEnfase,
   type GrupoMuscular,
   type NomeTabela,
   type RegistroBase,
@@ -307,9 +311,28 @@ export const MAX_NOME = 80;
 /** Tamanho máximo de uma observação (treino ou exercício no treino). */
 export const MAX_OBSERVACAO = 1000;
 export const MAX_REPS_PLANO = 500;
+/** Id fixo do único registro de perfil: dois aparelhos casam o mesmo no "Juntar". */
+export const ID_PERFIL = '00000000-0000-8000-8000-400000000001';
+/** Músculos que podem estar em Foco pelo perfil. */
+export const MAX_ENFASES = 3;
+export const MIN_DIAS_PERFIL = 2;
 /** Limites do descanso, em segundos (os mesmos dos Ajustes). */
 export const DESCANSO_MIN_S = 15;
 export const DESCANSO_MAX_S = 600;
+
+const antesDaEnfase: Validador<AntesDaEnfase> = (valor, caminho, ctx) =>
+  validarObjeto<AntesDaEnfase>(
+    valor,
+    { musculo: grupo, nivel: ouNulo(enumeracao(NIVEIS_PRIORIDADE)), meta_semanal: ouNulo(inteiro(0, 60)) },
+    caminho,
+    ctx,
+  );
+
+/** Uma lista curta de objetos: cada item pesa 4 no teto de tokens do arquivo. */
+const listaAntesDasEnfases: Validador<AntesDaEnfase[]> = Object.assign(
+  lista(antesDaEnfase, { maximo: MAX_ENFASES }),
+  { maxItens: MAX_ENFASES * 4 },
+);
 
 export const ESQUEMAS: { readonly [T in NomeTabela]: Esquema<Tabelas[T]> } = {
   exercicio: {
@@ -402,6 +425,18 @@ export const ESQUEMAS: { readonly [T in NomeTabela]: Esquema<Tabelas[T]> } = {
     tipo: identificador,
     aceita: ouNulo(booleano),
   },
+  perfil: {
+    ...base,
+    nivel: enumeracao(NIVEIS_EXPERIENCIA),
+    enfases: lista(grupo, { maximo: MAX_ENFASES, unica: true }),
+    dias_semana: lista(enumeracao([0, 1, 2, 3, 4, 5, 6] as const), { minimo: MIN_DIAS_PERFIL, maximo: 7, unica: true }),
+    equipamento: enumeracao(PREFERENCIAS_EQUIPAMENTO),
+    nivel_plano: enumeracao(NIVEIS_PLANO),
+    inicio_nivel: instante,
+    adiado_em: ouNulo(instante),
+    treinos_do_plano: lista(uuid, { maximo: 7, unica: true }),
+    antes_das_enfases: listaAntesDasEnfases,
+  },
   config: {
     ...base,
     ultimo_backup_em: ouNulo(instante),
@@ -465,6 +500,11 @@ const REGRAS: { readonly [T in NomeTabela]?: Regra<Tabelas[T]> } = {
   },
   musculo_prioridade: idFixoDoMusculo('musculo_prioridade'),
   calibracao_musculo: idFixoDoMusculo('calibracao_musculo'),
+  perfil: (r, caminho) => {
+    if (r.id !== ID_PERFIL) falhar(`${caminho}.id`, 'deve ser o id fixo do perfil');
+    const antes = r.antes_das_enfases;
+    if (new Set(antes.map((a) => a.musculo)).size !== antes.length) falhar(`${caminho}.antes_das_enfases`, 'itens repetidos');
+  },
 };
 
 /**
@@ -545,5 +585,6 @@ export const MAX_REGISTROS: Readonly<Record<NomeTabela, number>> = {
   medida: 10_000,
   calibracao_musculo: GRUPOS_MUSCULARES.length, // um por grupo muscular (id fixo)
   sugestao: 32_000,
+  perfil: 1,
   config: 1,
 };

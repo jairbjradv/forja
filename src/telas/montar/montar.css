@@ -1,0 +1,60 @@
+/* "Montar meu treino" e o painel dele no Início. */
+
+/* O roteador empilha os filhos com espaço; este envoltório repete o papel dele. */
+.montar {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.montar .grupo-radio__lista {
+  flex-wrap: wrap;
+}
+
+.montar .grupo-radio__opcao {
+  flex: 1 1 7rem;
+}
+
+.montar__musculos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.375rem;
+}
+
+.montar__exercicios,
+.montar__trocas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.montar__exercicios li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.375rem 0;
+  border-top: 1px solid var(--cor-borda);
+}
+
+.montar__series {
+  flex: none;
+  color: var(--cor-texto-suave);
+}
+
+.montar__trocas li {
+  padding: 0.375rem 0;
+  border-top: 1px solid var(--cor-borda);
+}
+
+.montar__resumo {
+  min-height: var(--alvo-minimo);
+  align-content: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.montar__botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

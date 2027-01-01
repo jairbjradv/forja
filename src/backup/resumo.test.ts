@@ -26,6 +26,6 @@ describe('nomeDaTabela', () => {
     expect(nomeDaTabela('serie')).toBe('Séries');
     expect(nomeDaTabela('treino_exercicio')).toBe('Exercícios nos treinos');
     expect(nomeDaTabela('config')).toBe('config');
-    expect(ROTULOS).toHaveLength(11);
+    expect(ROTULOS).toHaveLength(12);
   });
 });

@@ -57,6 +57,18 @@ export type TipoSerie = (typeof TIPOS_SERIE)[number];
 export const SINAIS_CALIBRACAO = ['aumentar', 'diminuir'] as const;
 export type SinalCalibracao = (typeof SINAIS_CALIBRACAO)[number];
 
+/** Experiência declarada nas boas-vindas. */
+export const NIVEIS_EXPERIENCIA = ['iniciante', 'intermediario', 'avancado'] as const;
+export type NivelExperiencia = (typeof NIVEIS_EXPERIENCIA)[number];
+
+/** Preferência de equipamento do treino montado pelo app. */
+export const PREFERENCIAS_EQUIPAMENTO = ['tanto_faz', 'maquina', 'livre', 'barra'] as const;
+export type PreferenciaEquipamento = (typeof PREFERENCIAS_EQUIPAMENTO)[number];
+
+/** Nível do treino montado: define quais exercícios entram (1 = mais estáveis). */
+export const NIVEIS_PLANO = [1, 2, 3] as const;
+export type NivelPlano = (typeof NIVEIS_PLANO)[number];
+
 /** Dia da semana: 0 = domingo ... 6 = sábado (como `Date.getDay()`). */
 export type DiaSemana = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
@@ -176,6 +188,31 @@ export interface Config extends RegistroBase {
   readonly versao_esquema: number;
 }
 
+/** Perfil das boas-vindas: um registro só, com id fixo (`ID_PERFIL`). */
+/** Como um músculo estava antes de a ênfase do perfil o pôr em Foco (null: sem registro). */
+export interface AntesDaEnfase {
+  readonly musculo: GrupoMuscular;
+  readonly nivel: NivelPrioridade | null;
+  readonly meta_semanal: number | null;
+}
+
+export interface Perfil extends RegistroBase {
+  readonly nivel: NivelExperiencia;
+  /** Músculos que a pessoa quer priorizar (Foco). */
+  readonly enfases: readonly GrupoMuscular[];
+  readonly dias_semana: readonly DiaSemana[];
+  readonly equipamento: PreferenciaEquipamento;
+  readonly nivel_plano: NivelPlano;
+  /** Quando começou o `nivel_plano` atual. */
+  readonly inicio_nivel: string;
+  /** Última vez que a pessoa respondeu "Agora não" à troca de nível. */
+  readonly adiado_em: string | null;
+  /** Treinos criados pelo app (vazio = a pessoa monta o próprio). */
+  readonly treinos_do_plano: readonly string[];
+  /** Para desmarcar uma ênfase sem desfazer o que a pessoa escolheu na tela de prioridade. */
+  readonly antes_das_enfases: readonly AntesDaEnfase[];
+}
+
 /** Mapa nome da tabela → tipo do registro. */
 export interface Tabelas {
   exercicio: Exercicio;
@@ -189,6 +226,7 @@ export interface Tabelas {
   medida: Medida;
   calibracao_musculo: CalibracaoMusculo;
   sugestao: Sugestao;
+  perfil: Perfil;
   config: Config;
 }
 
@@ -207,6 +245,7 @@ const TODAS: Readonly<Record<NomeTabela, true>> = {
   medida: true,
   calibracao_musculo: true,
   sugestao: true,
+  perfil: true,
   config: true,
 };
 

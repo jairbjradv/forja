@@ -1,7 +1,8 @@
 /** Do catálogo e das regras do cadastro para os valores de um exercício. */
 import type { EntradaCatalogo } from '../../catalogo/converter';
 import { MAX_NOME } from '../../dados/esquema';
-import type { Equipamento, Estabilidade, MusculoExercicio } from '../../dados/tipos';
+import type { Equipamento, Estabilidade, Exercicio, MusculoExercicio } from '../../dados/tipos';
+import { normalizar } from './busca';
 
 /** Equipamentos oferecidos no cadastro (ESCOPO 4.5). `outros` só aparece se já for o valor. */
 export const EQUIPAMENTOS_CADASTRO: readonly Equipamento[] = ['maquina', 'polia', 'smith', 'barra', 'halter', 'peso_corporal'];
@@ -44,20 +45,29 @@ export function nomeDoCatalogo(entrada: EntradaCatalogo): string {
   return `${corte.trimEnd()}…`;
 }
 
-/**
- * O exercício que a escolha do catálogo cria. Sem equipamento (mobilidade, cardio)
- * vira "Outros"; sem músculo principal (cardio) vira "Outros", que não conta série.
- */
+/** O exercício que a escolha do catálogo cria. */
 export function valoresDoCatalogo(entrada: EntradaCatalogo): ValoresExercicio {
-  const equipamento = entrada.q ?? 'outros';
-  const principal: MusculoExercicio = entrada.m ?? 'outros';
   return {
     catalogoId: entrada.i,
     nome: nomeDoCatalogo(entrada),
-    equipamento,
-    estabilidade: entrada.s ?? 'media',
+    equipamento: entrada.q,
+    estabilidade: entrada.s,
     incremento: INCREMENTO_PADRAO_KG,
-    principais: [principal],
-    secundarios: entrada.x.filter((m) => m !== principal),
+    principais: [entrada.m],
+    secundarios: entrada.x.filter((m) => m !== entrada.m),
   };
+}
+
+/**
+ * Item do catálogo que representa o exercício na tela (para o desenho): o do `catalogo_id`
+ * dele ou, se o id não é deste catálogo, o de mesmo nome. Só exibição: nada é gravado.
+ */
+export function idNoCatalogo(
+  catalogo: readonly EntradaCatalogo[],
+  exercicio: Pick<Exercicio, 'catalogo_id' | 'nome'>,
+): string | null {
+  const nome = normalizar(exercicio.nome);
+  const entrada =
+    catalogo.find((e) => e.i === exercicio.catalogo_id) ?? catalogo.find((e) => normalizar(nomeDoCatalogo(e)) === nome);
+  return entrada?.i ?? null;
 }

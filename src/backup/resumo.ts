@@ -14,6 +14,7 @@ export const ROTULOS: readonly (readonly [TabelaDados, string])[] = [
   ['musculo_prioridade', 'Prioridades de músculo'],
   ['calibracao_musculo', 'Calibrações'],
   ['sugestao', 'Sugestões'],
+  ['perfil', 'Perfil'],
 ];
 
 const NOMES: ReadonlyMap<string, string> = new Map(ROTULOS);

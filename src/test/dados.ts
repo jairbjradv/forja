@@ -1,7 +1,7 @@
 // Dados de exemplo e banco em memória para os testes de src/dados e src/backup.
 import { IDBFactory } from 'fake-indexeddb';
 import { abrirBanco } from '../dados/banco';
-import { idDoMusculo } from '../dados/esquema';
+import { ID_PERFIL, idDoMusculo } from '../dados/esquema';
 import { CAMPOS_NOVOS_V2 } from '../dados/migracoes';
 import type { ConteudoTabelas } from '../dados/tipos';
 import { FORMATO_BACKUP, VERSAO_BACKUP } from '../backup/formato';
@@ -96,6 +96,22 @@ export function amostra(): ConteudoTabelas {
     ],
     sugestao: [
       { id: id(11), atualizado_em: em, excluido: false, sessao_id: id(5), musculo: 'peito', tipo: 'aumentar_serie', aceita: null },
+    ],
+    perfil: [
+      {
+        id: ID_PERFIL,
+        atualizado_em: em,
+        excluido: false,
+        nivel: 'intermediario',
+        enfases: ['peito'],
+        dias_semana: [1, 4],
+        equipamento: 'tanto_faz',
+        nivel_plano: 2,
+        inicio_nivel: em,
+        adiado_em: null,
+        treinos_do_plano: [id(3)],
+        antes_das_enfases: [{ musculo: 'peito', nivel: 'desenvolvimento', meta_semanal: 8 }],
+      },
     ],
     config: [
       {

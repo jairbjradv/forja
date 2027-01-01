@@ -6,7 +6,7 @@ import { ErroIntegridade, RegistroNaoEncontrado, listarAtivos, obter } from '../
 import type { DadosNovos, Exercicio, Tabelas, Treino, TreinoExercicio } from '../../dados/tipos';
 import { PLANO_VAZIO } from '../treino/plano';
 import { normalizar } from './busca';
-import { valoresDoCatalogo, type ValoresExercicio } from './conversao';
+import { nomeDoCatalogo, valoresDoCatalogo, type ValoresExercicio } from './conversao';
 
 /** Outro exercício ativo já usa este nome. */
 export class NomeEmUso extends Error {
@@ -31,10 +31,43 @@ export async function listarTreinos(db: IDBDatabase): Promise<Treino[]> {
 
 // ------------------------------------------------------------------ adicionar
 
+/** Os exercícios que a pessoa já tem, prontos para casar com as entradas do catálogo. */
+export interface JaCadastrados {
+  /** Os que vieram de algum catálogo, pelo id dele. */
+  readonly porId: ReadonlyMap<string, Exercicio>;
+  /** Todos, pelo nome normalizado. */
+  readonly porNome: ReadonlyMap<string, Exercicio>;
+}
+
+/**
+ * Se dois exercícios dividem a chave (possível depois de juntar backups), vale o que já está no
+ * treino: assim o aviso "já está neste treino" não é contornado pelo outro.
+ */
+export function indexarCadastrados(exercicios: readonly Exercicio[], noTreino: ReadonlySet<string>): JaCadastrados {
+  const porId = new Map<string, Exercicio>();
+  const porNome = new Map<string, Exercicio>();
+  const guardar = (mapa: Map<string, Exercicio>, chave: string, exercicio: Exercicio): void => {
+    if (!mapa.has(chave) || noTreino.has(exercicio.id)) mapa.set(chave, exercicio);
+  };
+  for (const exercicio of exercicios) {
+    if (exercicio.catalogo_id !== null) guardar(porId, exercicio.catalogo_id, exercicio);
+    guardar(porNome, normalizar(exercicio.nome), exercicio);
+  }
+  return { porId, porNome };
+}
+
+/**
+ * O exercício da pessoa que corresponde à entrada: pelo id do catálogo ou pelo mesmo nome
+ * (criado à mão, importado ou do catálogo anterior). É reaproveitado como está.
+ */
+export function cadastradoPara({ porId, porNome }: JaCadastrados, entrada: EntradaCatalogo): Exercicio | undefined {
+  return porId.get(entrada.i) ?? porNome.get(normalizar(nomeDoCatalogo(entrada)));
+}
+
 export interface DadosAdicionar {
   readonly treino: Treino | null;
-  /** Exercícios ativos já cadastrados que vieram do catálogo, pelo id do catálogo. */
-  readonly doCatalogo: ReadonlyMap<string, Exercicio>;
+  /** Exercícios ativos já cadastrados. */
+  readonly cadastrados: JaCadastrados;
   /** Ids dos exercícios que já estão neste treino. */
   readonly noTreino: ReadonlySet<string>;
 }
@@ -42,14 +75,11 @@ export interface DadosAdicionar {
 export async function lerAdicionar(db: IDBDatabase, treinoId: string): Promise<DadosAdicionar> {
   const treino = await obter(db, 'treino', treinoId);
   const [exercicios, ligacoes] = await Promise.all([listarAtivos(db, 'exercicio'), listarAtivos(db, 'treino_exercicio')]);
-  const doCatalogo = new Map<string, Exercicio>();
-  for (const exercicio of exercicios) {
-    if (exercicio.catalogo_id !== null) doCatalogo.set(exercicio.catalogo_id, exercicio);
-  }
+  const noTreino = exerciciosDoTreino(ligacoes, treinoId);
   return {
     treino: treino === undefined || treino.excluido ? null : treino,
-    doCatalogo,
-    noTreino: exerciciosDoTreino(ligacoes, treinoId),
+    cadastrados: indexarCadastrados(exercicios, noTreino),
+    noTreino,
   };
 }
 
@@ -70,8 +100,8 @@ function proximaOrdem(ligacoes: readonly TreinoExercicio[], treinoId: string): n
 }
 
 // As gravações abaixo rodam cada uma numa ÚNICA transação (exercício, ligação e o treino
-// apontado), como `iniciarSessao` e `semearTreinos`: a checagem de nome e o reaproveitamento por
-// `catalogo_id` acontecem dentro dela, então duas abas ou dois toques seguidos não duplicam e uma
+// apontado), como `iniciarSessao` e `semearTreinos`: a checagem de nome e o reaproveitamento
+// do exercício já cadastrado (por id ou nome) acontecem dentro dela, então duas abas ou dois toques seguidos não duplicam e uma
 // falha no meio não deixa exercício sem ligação nem ligação órfã. Se a conexão cair e o
 // `comBanco` repetir a ação, a transação anterior não gravou nada.
 const TABELAS_DE_GRAVACAO = ['exercicio', 'treino', 'treino_exercicio'] as const;
@@ -131,20 +161,9 @@ function dadosDoExercicio(v: ValoresExercicio): DadosNovos<'exercicio'> {
   };
 }
 
-/** O exercício cadastrado para a entrada do catálogo (reaproveitado) ou um novo, na transação. */
-async function exercicioDaEntrada(
-  tx: IDBTransaction,
-  exercicios: readonly Exercicio[],
-  entrada: EntradaCatalogo,
-  agora: Date,
-): Promise<Exercicio> {
-  const existente = exercicios.find((e) => e.catalogo_id === entrada.i);
-  if (existente !== undefined) return existente;
-  // Mesma regra do cadastro: nome de outro exercício ativo é recusado (dentro da transação).
-  const valores = valoresDoCatalogo(entrada);
-  const nome = normalizar(valores.nome);
-  if (exercicios.some((e) => normalizar(e.nome) === nome)) throw new NomeEmUso(valores.nome);
-  return gravarRegistro(tx, 'exercicio', crypto.randomUUID(), dadosDoExercicio(valores), agora);
+/** Cria o exercício da entrada do catálogo (quando a pessoa ainda não tem um que corresponda). */
+function criarDaEntrada(tx: IDBTransaction, entrada: EntradaCatalogo, agora: Date): Promise<Exercicio> {
+  return gravarRegistro(tx, 'exercicio', crypto.randomUUID(), dadosDoExercicio(valoresDoCatalogo(entrada)), agora);
 }
 
 /**
@@ -165,21 +184,22 @@ export function definirAlternativaDoCatalogo(
     ]);
     const linha = ligacoes.find((l) => l.treino_id === treinoId && l.exercicio_id === principalId);
     if (linha === undefined) throw new RegistroNaoEncontrado('Registro não encontrado em treino_exercicio');
-    const existente = exercicios.find((e) => e.catalogo_id === entrada.i);
+    const noTreino = exerciciosDoTreino(ligacoes, treinoId);
+    const existente = cadastradoPara(indexarCadastrados(exercicios, noTreino), entrada);
     if (existente !== undefined) {
       if (existente.id === linha.alternativa_id) return existente;
-      if (exerciciosDoTreino(ligacoes, treinoId).has(existente.id)) throw new JaNoTreino(existente.nome);
+      if (noTreino.has(existente.id)) throw new JaNoTreino(existente.nome);
     }
-    const exercicio = await exercicioDaEntrada(tx, exercicios, entrada, agora);
+    const exercicio = existente ?? (await criarDaEntrada(tx, entrada, agora));
     await gravarRegistro(tx, 'treino_exercicio', linha.id, { ...linha, alternativa_id: exercicio.id }, agora, linha);
     return exercicio;
   });
 }
 
 /**
- * Põe um exercício do catálogo no treino. Reaproveita o exercício já cadastrado do
- * mesmo `catalogo_id` (não duplica); senão cria. Lança `JaNoTreino` se ele já está no treino e
- * `NomeEmUso` se for criar e o nome já é de outro exercício ativo.
+ * Põe um exercício do catálogo no treino. Reaproveita, sem alterar, o exercício já cadastrado
+ * que corresponde à entrada (`cadastradoPara`); senão cria. Lança `JaNoTreino` se ele já está
+ * no treino.
  */
 export function adicionarDoCatalogo(
   db: IDBDatabase,
@@ -193,12 +213,11 @@ export function adicionarDoCatalogo(
       lerTodos(tx, 'exercicio').then(ativosDe),
       lerTodos(tx, 'treino_exercicio').then(ativosDe),
     ]);
-    const existente = exercicios.find((e) => e.catalogo_id === entrada.i);
-    if (existente !== undefined && exerciciosDoTreino(ligacoes, treinoId).has(existente.id)) {
-      throw new JaNoTreino(existente.nome);
-    }
+    const noTreino = exerciciosDoTreino(ligacoes, treinoId);
+    const existente = cadastradoPara(indexarCadastrados(exercicios, noTreino), entrada);
+    if (existente !== undefined && noTreino.has(existente.id)) throw new JaNoTreino(existente.nome);
     await conferirTreino(tx, treinoId);
-    const exercicio = await exercicioDaEntrada(tx, exercicios, entrada, agora);
+    const exercicio = existente ?? (await criarDaEntrada(tx, entrada, agora));
     await gravarRegistro(
       tx,
       'treino_exercicio',

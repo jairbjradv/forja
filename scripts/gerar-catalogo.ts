@@ -1,47 +1,47 @@
-// Gera src/catalogo/catalogo.json e src/catalogo/instrucoes.json a partir da pasta
-// `catalogue` da fonte (fora do repositório).
-// Uso: `npm run catalogo -- <pasta catalogue>` (padrão: ../referencia-opengym/catalogue).
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Gera src/catalogo/catalogo.json (da lista particular do Forja) e os desenhos de public/desenhos/
+// (do Everkinetic, CC BY-SA 4.0). As fontes ficam fora deste repositório.
+//
+// Uso: `npm run catalogo -- <pasta>` (padrão: a pasta acima do app), com `catalogo-200.json`,
+// `fontes/everkinetic/` (clone de https://github.com/everkinetic/data) e `fontes/everkinetic-png/`
+// (PNG reduzidos da pasta src/ do clone, feitos por `fontes/reduzir-png.py`) dentro dela.
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { converterCatalogo } from '../src/catalogo/converter.ts';
+import { arquivosDoDesenho, problemasDoSvg, semFundoBranco } from '../src/catalogo/desenhos.ts';
 
-const pasta = resolve(process.argv[2] ?? '../referencia-opengym/catalogue');
-const saida = fileURLToPath(new URL('../src/catalogo/', import.meta.url));
+const pasta = resolve(process.argv[2] ?? '..');
+const raiz = fileURLToPath(new URL('../', import.meta.url));
+const svgs = join(pasta, 'fontes', 'everkinetic', 'dist', 'svg');
+const pngs = join(pasta, 'fontes', 'everkinetic-png');
 
-/** Lê um JSON; qualquer falha (arquivo ausente, ilegível ou JSON inválido) vira erro com o nome. */
-function lerJson(caminho: string, nome: string): unknown {
-  try {
-    return JSON.parse(readFileSync(caminho, 'utf8')) as unknown;
-  } catch (erro) {
-    const motivo = erro instanceof SyntaxError ? 'JSON inválido' : 'não foi possível ler';
-    throw new Error(`${nome}: ${motivo}`, { cause: erro });
-  }
+const lerTexto = (caminho: string): string => readFileSync(caminho, 'utf8').replaceAll('\r\n', '\n');
+
+const catalogo = converterCatalogo(JSON.parse(lerTexto(join(pasta, 'catalogo-200.json'))) as unknown);
+
+// Lê e confere todos os desenhos antes de apagar ou gravar qualquer coisa.
+const destinos = new Set(catalogo.flatMap((entrada) => arquivosDoDesenho(entrada.i) ?? []));
+const desenhos = [...destinos].map((destino) => {
+  const nome = basename(destino);
+  if (nome.endsWith('.png')) return { destino, conteudo: readFileSync(join(pngs, nome)) };
+  const svg = semFundoBranco(lerTexto(join(svgs, nome)));
+  const problemas = problemasDoSvg(svg);
+  if (problemas.length > 0) throw new Error(`${destino}: ${problemas.join(', ')}`);
+  return { destino, conteudo: svg };
+});
+
+const saidaDesenhos = join(raiz, 'public', 'desenhos');
+mkdirSync(saidaDesenhos, { recursive: true });
+// Apaga só os desenhos: a LICENSE da pasta fica.
+for (const nome of readdirSync(saidaDesenhos)) {
+  if (/\.(svg|png)$/.test(nome)) rmSync(join(saidaDesenhos, nome));
 }
+for (const { destino, conteudo } of desenhos) writeFileSync(join(raiz, 'public', destino), conteudo);
 
-function lerExercicios(): Map<string, unknown> {
-  const pastaExercicios = join(pasta, 'exercises');
-  let nomes: string[];
-  try {
-    nomes = readdirSync(pastaExercicios).filter((a) => a.endsWith('.json'));
-  } catch (erro) {
-    throw new Error(`pasta de exercícios inexistente ou ilegível: ${pastaExercicios}`, { cause: erro });
-  }
-  const arquivos = new Map<string, unknown>();
-  for (const nome of nomes) arquivos.set(basename(nome, '.json'), lerJson(join(pastaExercicios, nome), `exercises/${nome}`));
-  return arquivos;
-}
+const saidaCatalogo = join(raiz, 'src', 'catalogo', 'catalogo.json');
+writeFileSync(saidaCatalogo, `${JSON.stringify(catalogo)}\n`);
 
-try {
-  const arquivos = lerExercicios();
-  const traducoes = lerJson(join(pasta, 'i18n', 'pt-BR.json'), 'i18n/pt-BR.json');
-  const { catalogo, instrucoes } = converterCatalogo(arquivos, traducoes);
-
-  mkdirSync(saida, { recursive: true });
-  writeFileSync(join(saida, 'catalogo.json'), `${JSON.stringify(catalogo)}\n`);
-  writeFileSync(join(saida, 'instrucoes.json'), `${JSON.stringify(instrucoes)}\n`);
-  console.log(`catalogo ok: ${String(catalogo.length)} exercícios de ${String(arquivos.size)} arquivos.`);
-} catch (erro) {
-  console.error(`catalogo FALHOU: ${erro instanceof Error ? erro.message : String(erro)}`);
-  process.exit(1);
-}
+console.log(
+  `Catálogo: ${String(catalogo.length)} exercícios, ${(statSync(saidaCatalogo).size / 1024).toFixed(1)} KB. ` +
+    `Desenhos: ${String(desenhos.length)} arquivos.`,
+);

@@ -531,6 +531,16 @@
   cursor: pointer;
 }
 
+.sobre__ilustracoes {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--cor-texto-suave);
+}
+
+.sobre__ilustracoes a {
+  color: inherit;
+}
+
 .licencas__corpo {
   font-size: 0.875rem;
 }
@@ -547,4 +557,24 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background-color: var(--cor-superficie-2);
+}
+
+/* Desenho do exercício: as duas posições lado a lado. O fundo branco faz parte do desenho. */
+.desenho {
+  display: flex;
+  align-self: center;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 24rem;
+  padding: 0.5rem;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background-color: #fff;
+}
+
+.desenho__posicao {
+  flex: 1;
+  min-width: 0;
+  height: 10rem;
+  object-fit: contain;
 }

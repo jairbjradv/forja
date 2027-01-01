@@ -107,3 +107,19 @@ describe('treinoDaAba', () => {
     expect(await treinoDaAba(db, segunda)).not.toBeNull();
   });
 });
+
+describe('treinos do plano montado', () => {
+  // "Upper B" antigo e o do plano caem na segunda: sem o plano venceria "A antigo" pelo nome.
+  const lista = [treino(1, 'A antigo', [1, 2]), treino(2, 'Corpo inteiro A', [1]), treino(3, 'Corpo inteiro B', [2])];
+  const plano = [id(2), id(3)];
+
+  it('vêm antes dos outros no mesmo dia, hoje e nos próximos', () => {
+    expect(treinoDeHoje(lista, segunda)?.nome).toBe('A antigo');
+    expect(treinoDeHoje(lista, segunda, plano)?.nome).toBe('Corpo inteiro A');
+    expect(proximoTreino(lista, segunda, plano)?.treino.nome).toBe('Corpo inteiro B');
+  });
+
+  it('o treino antigo continua valendo nos dias em que o plano não tem treino', () => {
+    expect(treinoDeHoje([...lista, treino(4, 'Antigo de sábado', [6])], sabado, plano)?.nome).toBe('Antigo de sábado');
+  });
+});

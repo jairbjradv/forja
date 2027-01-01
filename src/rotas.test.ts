@@ -16,6 +16,7 @@ describe('ROTAS', () => {
     ['/treino/t1/exercicio/e1/editar', { treinoId: 't1', exercicioId: 'e1' }, false],
     ['/exercicio/e1/editar', { exercicioId: 'e1' }, false],
     ['/ajustes', {}, true],
+    ['/montar', {}, false],
   ])('%s casa com os parâmetros certos (abas: %s)', (caminho, parametros, abas) => {
     const achada = acharRota(ROTAS, caminho);
     expect(achada?.parametros).toEqual(parametros);

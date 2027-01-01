@@ -80,7 +80,7 @@ describe('Substituir tudo', () => {
 
     const gravados = await substituirTudo(db, backupDe(), AGORA);
 
-    expect(gravados).toBe(12);
+    expect(gravados).toBe(13);
     expect(await obter(db, 'treino', antigo.id)).toBeUndefined();
     expect(semConfig(await conteudo(db))).toEqual(semConfig(amostra()));
     const config = await lerConfig(db);
@@ -143,7 +143,7 @@ describe('Juntar', () => {
     const db = await bancoDeTeste();
     const local = await criar(db, 'treino', { nome: 'Só aqui', dias_semana: [], observacao: null }, AGORA);
     const gravados = await juntar(db, backupDe());
-    expect(gravados).toBe(12);
+    expect(gravados).toBe(13);
     const treinos = await listarAtivos(db, 'treino');
     expect(treinos).toHaveLength(2);
     expect(treinos).toContainEqual(local);
@@ -284,7 +284,7 @@ describe('Juntar', () => {
     const db = await bancoDeTeste();
     const t = amostra();
     t.treino = [{ ...primeiro(t.treino), atualizado_em: '2026-12-13T06:00:00.000Z' }];
-    expect(await juntar(db, backupDe(t), AGORA)).toBe(12);
+    expect(await juntar(db, backupDe(t), AGORA)).toBe(13);
     // Mais tarde, o mesmo arquivo: a data do arquivo (cortada para o novo agora) é maior, mas o conteúdo é igual.
     expect(await juntar(db, backupDe(t), new Date(AGORA.getTime() + 3_600_000))).toBe(0);
     expect(await obter(db, 'treino', id(3))).toMatchObject({ atualizado_em: AGORA.toISOString() });
@@ -298,7 +298,7 @@ describe('Juntar', () => {
     t.sessao = [{ ...primeiro(t.sessao), inicio: futuro, fim: futuro }];
     t.serie = t.serie.map((s) => ({ ...s, feita_em: futuro }));
     t.calibracao_musculo = [{ ...primeiro(t.calibracao_musculo), ultimo_ajuste_em: futuro }];
-    expect(await juntar(db, backupDe(t), AGORA)).toBe(12);
+    expect(await juntar(db, backupDe(t), AGORA)).toBe(13);
     const umaHora = new Date(AGORA.getTime() + 3_600_000);
     expect(await juntar(db, backupDe(t), umaHora)).toBe(0);
     expect(await obter(db, 'sessao', id(5))).toMatchObject({ inicio: AGORA.toISOString() });
@@ -330,7 +330,7 @@ describe('Juntar', () => {
     // Ids que já existem aqui não contam como novos: 150 + id(3) + 49 = 200 cabe.
     const cabe = amostra();
     cabe.treino = [...cabe.treino, ...locais.slice(0, 100), ...Array.from({ length: 49 }, (_, i) => treino(2000 + i))];
-    expect(await juntar(db, backupDe(cabe), AGORA)).toBe(12 + 49);
+    expect(await juntar(db, backupDe(cabe), AGORA)).toBe(13 + 49);
     expect(await aguardarContagem(db, 'treino')).toBe(200);
     db.close();
   });

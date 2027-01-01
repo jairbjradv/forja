@@ -15,7 +15,7 @@
 import { aguardar, concluir } from '../dados/banco';
 import { CHAVE_SEMEADO, STORE_ESTADO_LOCAL } from '../dados/estadoLocal';
 import { criarContexto, validarRegistro } from '../dados/esquema';
-import type { DiaSemana } from '../dados/tipos';
+import type { DiaSemana, Treino } from '../dados/tipos';
 
 interface TreinoSemente {
   readonly nome: string;
@@ -33,6 +33,28 @@ export const TREINOS_SEMENTE: readonly TreinoSemente[] = [
 /** Id fixo do treino da semente na posição `indice` (0 a 3). */
 export function idTreinoSemente(indice: number): string {
   return `00000000-0000-8000-8000-3${String(indice + 1).padStart(11, '0')}`;
+}
+
+/**
+ * Data da exclusão dos treinos da semente que "Montar meu treino" tira de um app sem
+ * uso: a mais antiga possível, para que no "Juntar" qualquer versão deles usada em
+ * outro aparelho vença a exclusão.
+ */
+export const EXCLUSAO_FRACA = '2000-01-01T00:00:00.000Z';
+
+export function exclusaoFraca(registro: { readonly excluido: boolean; readonly atualizado_em: string }): boolean {
+  return registro.excluido && registro.atualizado_em === EXCLUSAO_FRACA;
+}
+
+/** Treino da semente com nome, dias e observação como vieram (excluído ou não). */
+export function sementeIntocada(treino: Treino): boolean {
+  return TREINOS_SEMENTE.some(
+    (s, i) =>
+      treino.id === idTreinoSemente(i) &&
+      treino.nome === s.nome &&
+      treino.observacao === null &&
+      treino.dias_semana.join() === s.dias_semana.join(),
+  );
 }
 
 /**

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { App } from './App';
 import { listarAtivos } from './dados/repositorio';
-import { idTreinoSemente } from './semente/treinos';
+import { idTreinoSemente, semearTreinos } from './semente/treinos';
 import { bancoDeTeste } from './test/dados';
 import { SEGUNDA } from './test/ui';
 
@@ -13,8 +13,15 @@ vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: vi.fn() }));
 
 const UPPER_A = idTreinoSemente(0);
 
-async function abrir(caminho = '') {
+/** Aparelho que já abriu o app antes (só a primeira abertura leva às boas-vindas). */
+async function bancoJaUsado(): Promise<IDBDatabase> {
   const banco = await bancoDeTeste(SEGUNDA);
+  await semearTreinos(banco, SEGUNDA);
+  return banco;
+}
+
+async function abrir(caminho = '', preparar = bancoJaUsado) {
+  const banco = await preparar();
   window.location.hash = caminho === '' ? '' : `#${caminho}`;
   render(<App usar={(acao) => acao(banco)} agora={() => SEGUNDA} />);
   return { banco, usuario: userEvent.setup() };
@@ -29,7 +36,17 @@ describe('App', () => {
     });
   });
 
-  it('na primeira abertura cria os 4 treinos e mostra o Início', async () => {
+  it('na primeira abertura cria os 4 treinos e começa pelas boas-vindas', async () => {
+    const { banco, usuario } = await abrir('', () => bancoDeTeste(SEGUNDA));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Montar meu treino' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('#/montar');
+    expect(await listarAtivos(banco, 'treino')).toHaveLength(4);
+    await usuario.click(screen.getByRole('button', { name: 'Quero montar o meu' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Upper A' })).toBeInTheDocument();
+    expect(await listarAtivos(banco, 'treino')).toHaveLength(4);
+  });
+
+  it('quem já usa o app abre direto no Início', async () => {
     const { banco } = await abrir();
     expect(await screen.findByRole('heading', { level: 2, name: 'Upper A' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toBeInTheDocument();
@@ -123,7 +140,7 @@ describe('App', () => {
   });
 
   it('se o banco não abre, explica e deixa tentar de novo', async () => {
-    const banco = await bancoDeTeste(SEGUNDA);
+    const banco = await bancoJaUsado();
     let falhar = true;
     window.location.hash = '';
     render(

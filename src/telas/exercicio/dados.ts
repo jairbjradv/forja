@@ -1,3 +1,4 @@
+import { carregarCatalogo } from '../../catalogo/carregar';
 import { lerDescansoS } from '../../dados/estadoLocal';
 import { listarAtivos, obter } from '../../dados/repositorio';
 import type { DorCheckin, Exercicio, GrupoMuscular, Serie, Sessao, TipoSerie, Treino } from '../../dados/tipos';
@@ -13,6 +14,7 @@ import {
   type ResumoNoTreino,
 } from '../../regras/fadiga';
 import { sessaoEmAndamento } from '../../sessao/sessao';
+import { idNoCatalogo } from '../catalogo/conversao';
 import { alternativasEfetivas } from '../treino/plano';
 import type { Opcao } from '../../ui';
 
@@ -103,6 +105,8 @@ export type DadosExercicio =
       readonly estado: 'ok';
       readonly treino: Treino;
       readonly exercicio: Exercicio;
+      /** Item do catálogo cujo desenho aparece na tela, ou null. */
+      readonly desenhoId: string | null;
       readonly sessao: Sessao;
       /** Séries válidas planejadas neste treino (0 se não houver plano). */
       readonly planejadas: number;
@@ -179,10 +183,12 @@ export async function lerExercicio(
   const sessao = await sessaoEmAndamento(db, treinoId, agora);
   if (sessao === null) return { estado: 'sem-sessao', treino, exercicio };
 
-  const [sessoes, todasSeries, descansoPadrao] = await Promise.all([
+  const [sessoes, todasSeries, descansoPadrao, catalogo] = await Promise.all([
     listarAtivos(db, 'sessao'),
     listarAtivos(db, 'serie'),
     lerDescansoS(db),
+    // O desenho é enfeite: se o catálogo não carregar, a tela segue sem ele.
+    carregarCatalogo().catch(() => []),
   ]);
   const series = todasSeries.filter((s) => s.exercicio_id === exercicioId);
   const [recuperacao, dores] = await Promise.all([lerRecuperacao(db), listarAtivos(db, 'dor_checkin')]);
@@ -192,6 +198,7 @@ export async function lerExercicio(
     estado: 'ok',
     treino,
     exercicio,
+    desenhoId: idNoCatalogo(catalogo, exercicio),
     sessao,
     avisos,
     planejadas: avisos.semanaLeve ? seriesNoDeload(ligacao.series_planejadas) : ligacao.series_planejadas,

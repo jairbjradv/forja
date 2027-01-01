@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { chunksDoCatalogo, estaNoPrecache, foraDoPrecache, problemasDoControle } from './precache';
+import {
+  chunksDoCatalogo,
+  estaNoPrecache,
+  foraDoPrecache,
+  problemasDoControle,
+  problemasDosDesenhos,
+} from './precache';
 
 const SW =
   'precacheAndRoute([{url:"index.html",revision:"a"},{url:"assets/catalogo-BQ40Io1I.js",revision:null},' +
@@ -65,5 +71,20 @@ describe('problemasDoControle', () => {
       expect.stringContaining('skipWaiting'),
     ]);
     expect(problemasDoControle('self.skipWaiting(),s.clientsClaim()')).toEqual([expect.stringContaining('skipWaiting')]);
+  });
+});
+
+describe('problemasDosDesenhos', () => {
+  const sw = 'precacheAndRoute([{url:"desenhos/f001.svg",revision:"a"}])';
+
+  it('nada a dizer quando o desenho está em dist/ e no pré-cache', () => {
+    expect(problemasDosDesenhos(sw, ['desenhos/f001.svg'], ['desenhos/f001.svg'])).toEqual([]);
+  });
+
+  it('acusa o que falta em dist/ e o que ficou fora do pré-cache', () => {
+    expect(problemasDosDesenhos(sw, ['desenhos/f002.svg'], ['desenhos/f002.svg', 'desenhos/f003.svg'])).toEqual([
+      'desenho fora do pré-cache do sw.js: desenhos/f002.svg',
+      'desenho ausente em dist/: desenhos/f003.svg',
+    ]);
   });
 });

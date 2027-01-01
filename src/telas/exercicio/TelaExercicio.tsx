@@ -10,6 +10,7 @@ import {
   CabecalhoTela,
   Carregando,
   Cartao,
+  Desenho,
   DialogoConfirmacao,
   Link,
   MensagemStatus,
@@ -164,6 +165,7 @@ function ConteudoExercicio({
 
   return (
     <>
+      <Desenho catalogoId={dados.desenhoId} nome={exercicio.nome} />
       {referencia === null ? (
         !sugestao.falhou && <p className="referencia">Sem referência: primeira vez neste exercício.</p>
       ) : (

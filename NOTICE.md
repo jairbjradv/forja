@@ -4,60 +4,37 @@ Forja — Copyright (C) 2026 jairbjradv e colaboradores.
 Licenciado sob a GNU AGPL-3.0-or-later (ver [LICENSE](LICENSE)).
 Código-fonte: <https://github.com/jairbjradv/forja>
 
-## Origem: openGym
+## Catálogo de exercícios e desenhos
 
-O Forja reaproveita código e o catálogo de exercícios do **openGym** —
-Copyright (C) 2026 Duarte Santos, <https://github.com/DuarteSantos8/openGym>,
-licenciado sob a GNU AGPL-3.0-or-later.
+A lista de exercícios e os nomes em português são do próprio Forja.
 
-Arquivos copiados do openGym mantêm o aviso de autoria original e recebem uma linha
-"modificado para o Forja em AAAA-MM-DD" com a data da modificação.
+Ilustrações: [Everkinetic](https://github.com/everkinetic/data), de Greg Priday,
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Modificações: só parte dos
+desenhos é usada; a camada branca de fundo foi retirada dos arquivos SVG (o traço não mudou); e os
+que só existem na pasta `src/` da fonte foram reduzidos para PNG em tons de cinza, sobre fundo
+branco, com as duas posições na mesma tela. Todos continuam sob CC BY-SA 4.0 (texto em
+`public/desenhos/LICENSE`); a licença do código não muda.
 
-## Texto dos exercícios (nomes, músculos, instruções)
+Parte dos nomes em inglês e da classificação de equipamento e músculos partiu da
+[free-exercise-db](https://github.com/yuhonas/free-exercise-db), de domínio público (Unlicense).
+Nenhuma imagem dela é usada.
 
-As entradas do catálogo marcadas com `"textSource": "exercisedb"` têm nomes, músculos e
-instruções que vêm do [ExerciseDB v1](https://exercisedb.dev/) (AscendAPI) e chegaram ao
-openGym por meio de [hasaneyldrm/exercises-dataset](https://github.com/hasaneyldrm/exercises-dataset),
-sob a licença MIT reproduzida abaixo.
+## openGym
 
-O restante do catálogo (os demais exercícios, as descrições, as correções do mapa muscular e
-as traduções) foi escrito para o openGym e é coberto pela AGPL do openGym. As traduções para o
-português do Brasil (pt-BR) são traduções originais do texto em inglês, feitas com auxílio de
-modelos de linguagem (IA), conforme informa o NOTICE do openGym.
+O Forja nasceu inspirado no [openGym](https://github.com/DuarteSantos8/openGym), de Duarte Santos
+(AGPL-3.0-or-later). O catálogo de exercícios, os textos e as traduções do openGym, usados em
+versões anteriores, foram removidos. As mídias dele (Gym visual) nunca foram usadas.
 
-```
-MIT License
+## Bibliotecas incluídas no app
 
-Copyright (c) 2026 Hasan Emir Yıldırım
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation and data files (the "Software"),
-to deal in the Software without restriction, including without limitation the
-rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
-sell copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-## Geometria do mapa corporal (uso numa etapa futura)
-
-Os contornos musculares do mapa corporal vêm do [MuscleMap](https://github.com/melihcolpan/MuscleMap),
-de Melih Colpan, usado sob a licença MIT reproduzida abaixo.
+[React](https://github.com/facebook/react) (react, react-dom e scheduler), de Meta Platforms, e
+[Workbox](https://github.com/GoogleChrome/workbox), do Google, sob a licença MIT reproduzida abaixo.
 
 ```
 MIT License
 
-Copyright (c) 2026 Melih Colpan
+Copyright (c) Meta Platforms, Inc. and affiliates.
+Copyright 2018 Google LLC
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -77,8 +54,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
-
-## Mídias de exercícios
-
-As figuras e animações de exercícios da Gym visual que acompanham o openGym **não** são
-usadas pelo Forja (nem como entrada de IA).

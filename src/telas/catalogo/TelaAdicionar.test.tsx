@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { carregarCatalogo } from '../../catalogo/carregar';
 import type { EntradaCatalogo } from '../../catalogo/converter';
-import { listarAtivos } from '../../dados/repositorio';
+import { atualizar, listarAtivos } from '../../dados/repositorio';
 import { idTreinoSemente, semearTreinos } from '../../semente/treinos';
 import { bancoDeTeste, primeiro } from '../../test/dados';
 import { exercicioNoTreino } from '../../test/treinos';
@@ -17,21 +17,21 @@ const UPPER_A = idTreinoSemente(0);
 const LOWER_A = idTreinoSemente(1);
 
 function entrada(i: string, p: string, e: string, extra: Partial<EntradaCatalogo> = {}): EntradaCatalogo {
-  return { i, p, e, q: 'maquina', s: 'alta', m: 'quadriceps', x: [], o: 'opengym', ...extra };
+  return { i, p, e, q: 'maquina', s: 'alta', m: 'quadriceps', x: [], ...extra };
 }
 
-const HACK = entrada('1', 'Agachamento hack (máquina)', 'hack squat', { x: ['gluteos', 'posteriores'] });
-const SUPINO = entrada('2', 'Supino reto com barra', 'barbell bench press', {
+const HACK = entrada('f001', 'Agachamento hack (máquina)', 'hack squat', { x: ['gluteos', 'posteriores'] });
+const SUPINO = entrada('f002', 'Supino reto com barra', 'barbell bench press', {
   q: 'barra',
   s: 'media',
   m: 'peito',
   x: ['triceps', 'ombros'],
 });
-const ROSCA = entrada('3', 'Rosca direta', 'barbell curl', { q: 'barra', s: 'media', m: 'biceps' });
-const ELEVACAO = entrada('4', 'Elevação lateral', 'lateral raise', { q: 'halter', s: 'media', m: 'ombros' });
-const POLICHINELO = entrada('5', 'Polichinelo', 'jumping jack', { q: 'peso_corporal', s: 'media', m: null, x: ['panturrilha'] });
-const BICICLETA = entrada('6', 'Bicicleta ergométrica', 'stationary bike', { q: null, s: null, m: null });
-const MALICIOSO = entrada('7', '<img src=x onerror=alert(1)> Remada', 'evil <script>alert(2)</script> row', {
+const ROSCA = entrada('f003', 'Rosca direta', 'barbell curl', { q: 'barra', s: 'media', m: 'biceps' });
+const ELEVACAO = entrada('f004', 'Elevação lateral', 'lateral raise', { q: 'halter', s: 'media', m: 'ombros' });
+const POLICHINELO = entrada('f005', 'Polichinelo', 'jumping jack', { q: 'peso_corporal', s: 'media', m: 'outros', x: ['panturrilha'] });
+const BICICLETA = entrada('f006', 'Bicicleta ergométrica', 'stationary bike', { q: 'outros', s: 'media', m: 'outros' });
+const MALICIOSO = entrada('f201', '<img src=x onerror=alert(1)> Remada', 'evil <script>alert(2)</script> row', {
   m: 'costas',
 });
 const CATALOGO: readonly EntradaCatalogo[] = [HACK, SUPINO, ROSCA, ELEVACAO, POLICHINELO, BICICLETA, MALICIOSO];
@@ -104,7 +104,7 @@ describe('TelaAdicionar: busca', () => {
     expect(screen.getByRole('link', { name: /Criar exercício novo/ })).toBeInTheDocument();
   });
 
-  it('filtra por região; cardio e sem músculo só aparecem em Todos', async () => {
+  it('filtra por região; o que está fora das metas só aparece em Todos', async () => {
     const usuario = userEvent.setup();
     await abrir();
     await screen.findByText('7 de 7 exercícios');
@@ -176,7 +176,7 @@ describe('TelaAdicionar: busca', () => {
     const { container } = await abrir();
     await usuario.type(await screen.findByRole('searchbox'), 'remada');
     expect(await screen.findByText('<img src=x onerror=alert(1)> Remada')).toBeInTheDocument();
-    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('img[src="x"], img[onerror]')).toBeNull();
     expect(container.querySelector('script')).toBeNull();
     // A busca também acha pelo nome em inglês com HTML.
     await usuario.clear(screen.getByRole('searchbox'));
@@ -229,7 +229,7 @@ describe('TelaAdicionar: escolher e adicionar', () => {
     });
 
     const exercicios = await listarAtivos(banco, 'exercicio');
-    const criado = exercicios.find((e) => e.catalogo_id === '1');
+    const criado = exercicios.find((e) => e.catalogo_id === 'f001');
     expect(criado).toMatchObject({
       nome: 'Agachamento hack (máquina)',
       equipamento: 'maquina',
@@ -252,21 +252,6 @@ describe('TelaAdicionar: escolher e adicionar', () => {
       expect(await listarAtivos(banco, 'exercicio')).toHaveLength(1);
     });
     expect(primeiro(await listarAtivos(banco, 'exercicio'))).toMatchObject({ equipamento: 'halter', incremento_kg: 2 });
-  });
-
-  it('cardio sem músculo e sem equipamento entra como "Outros", que não conta série', async () => {
-    const usuario = userEvent.setup();
-    const { banco } = await abrir();
-    await usuario.click(await screen.findByRole('button', { name: /Bicicleta ergométrica/ }));
-    await usuario.click(await screen.findByRole('button', { name: 'Adicionar ao Upper A' }));
-    await waitFor(async () => {
-      expect(await listarAtivos(banco, 'exercicio')).toHaveLength(1);
-    });
-    expect(primeiro(await listarAtivos(banco, 'exercicio'))).toMatchObject({
-      equipamento: 'outros',
-      musculos_principais: ['outros'],
-      musculos_secundarios: [],
-    });
   });
 
   it('"Escolher outro" volta à busca com o texto e o foco no campo', async () => {
@@ -338,30 +323,24 @@ describe('TelaAdicionar: escolher e adicionar', () => {
     expect(await listarAtivos(banco, 'treino_exercicio')).toHaveLength(1);
   });
 
-  it('avisa quando já existe outro exercício com este nome e deixa ajustar o nome', async () => {
+  it('com um exercício próprio de mesmo nome, adiciona esse mesmo, sem mudar nada nele', async () => {
     const usuario = userEvent.setup();
     const banco = await bancoDeTeste(SEGUNDA);
     await semearTreinos(banco, SEGUNDA);
-    await exercicioNoTreino(banco, LOWER_A, 'agachamento hack (maquina)');
+    const { exercicio } = await exercicioNoTreino(banco, LOWER_A, 'agachamento hack (maquina)');
     vi.mocked(carregarCatalogo).mockResolvedValue(CATALOGO);
     await renderizar(<TelaAdicionar treinoId={UPPER_A} />, { banco });
 
     await usuario.click(await screen.findByRole('button', { name: /Agachamento hack/ }));
-    await usuario.click(await screen.findByRole('button', { name: 'Adicionar ao Upper A' }));
-    expect(await screen.findByText(/Já existe um exercício com este nome/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Adicionar ao Upper A' })).toBeEnabled();
-    expect(await listarAtivos(banco, 'exercicio')).toHaveLength(1);
-    expect(await listarAtivos(banco, 'treino_exercicio')).toHaveLength(1);
-
-    // "Ajustar" leva ao formulário, onde o nome pode ser trocado.
-    await usuario.click(screen.getByRole('button', { name: 'Ajustar' }));
-    const nome = await screen.findByLabelText('Nome');
-    await usuario.clear(nome);
-    await usuario.type(nome, 'Hack squat da academia');
-    await usuario.click(screen.getByRole('button', { name: 'Salvar exercício' }));
+    const adicionar = await screen.findByRole('button', { name: 'Adicionar ao Upper A' });
+    // É o exercício que a pessoa já tem: não há o que ajustar.
+    expect(screen.queryByRole('button', { name: 'Ajustar' })).not.toBeInTheDocument();
+    await usuario.click(adicionar);
     await waitFor(async () => {
-      expect(await listarAtivos(banco, 'exercicio')).toHaveLength(2);
+      expect(await listarAtivos(banco, 'treino_exercicio')).toHaveLength(2);
     });
+    expect(await listarAtivos(banco, 'exercicio')).toEqual([exercicio]);
+    expect(screen.queryByText(/Já existe um exercício/)).not.toBeInTheDocument();
   });
 
   it('mostra erro claro se a gravação falhar e deixa tentar de novo', async () => {
@@ -404,7 +383,7 @@ describe('TelaAdicionar: Ajustar', () => {
     await waitFor(async () => {
       expect(await listarAtivos(banco, 'treino_exercicio')).toHaveLength(1);
     });
-    expect(primeiro(await listarAtivos(banco, 'exercicio'))).toMatchObject({ catalogo_id: '2', nome: 'Supino meu' });
+    expect(primeiro(await listarAtivos(banco, 'exercicio'))).toMatchObject({ catalogo_id: 'f002', nome: 'Supino meu' });
   });
 
   it('leva as séries escolhidas no painel para o formulário, e o "Voltar" não as perde', async () => {
@@ -446,5 +425,54 @@ describe('TelaAdicionar: Ajustar', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Ajustar' }));
     await usuario.click(await screen.findByRole('button', { name: 'Voltar' }));
     expect(await screen.findByRole('button', { name: 'Adicionar ao Upper A' })).toBeInTheDocument();
+  });
+});
+
+describe('TelaAdicionar: desenhos', () => {
+  const desenhos = (raiz: HTMLElement): (string | null)[] => [...raiz.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+  const arquivo = (nome: string): string => `${import.meta.env.BASE_URL}desenhos/${nome}.svg`;
+  /** Só o par grande do painel (as miniaturas da busca ficam de fora). */
+  const noPainel = (raiz: HTMLElement): (string | null)[] =>
+    [...raiz.querySelectorAll('.desenho img')].map((i) => i.getAttribute('src'));
+
+  it('aparecem na busca e no painel; quem não tem desenho fica sem imagem', async () => {
+    const usuario = userEvent.setup();
+    const { container } = await abrir([HACK, MALICIOSO]);
+    await screen.findByText('2 de 2 exercícios');
+    expect(desenhos(container)).toEqual([arquivo('0042-tension')]);
+
+    await usuario.click(screen.getByRole('button', { name: /Agachamento hack/ }));
+    await screen.findByRole('heading', { level: 2, name: 'Agachamento hack (máquina)' });
+    expect(noPainel(container)).toEqual([arquivo('0042-relaxation'), arquivo('0042-tension')]);
+  });
+
+  it('aparecem também no painel de alternativa', async () => {
+    const usuario = userEvent.setup();
+    vi.mocked(carregarCatalogo).mockResolvedValue(CATALOGO);
+    const banco = await bancoDeTeste(SEGUNDA);
+    await semearTreinos(banco, SEGUNDA);
+    const { exercicio } = await exercicioNoTreino(banco, UPPER_A, 'Remada baixa');
+    const { container } = await renderizar(<TelaAdicionar treinoId={UPPER_A} alternativaDe={exercicio.id} />, { banco });
+    await usuario.click(await screen.findByRole('button', { name: /Rosca direta/ }));
+    await screen.findByRole('button', { name: 'Usar como alternativa' });
+    expect(noPainel(container)).toEqual([arquivo('0051-relaxation'), arquivo('0051-tension')]);
+  });
+});
+
+describe('TelaAdicionar: exercício vindo do catálogo anterior', () => {
+  it('é reconhecido pelo nome: avisa que já está no treino', async () => {
+    const usuario = userEvent.setup();
+    const banco = await bancoDeTeste(SEGUNDA);
+    await semearTreinos(banco, SEGUNDA);
+    const { exercicio } = await exercicioNoTreino(banco, UPPER_A, 'rosca direta');
+    await atualizar(banco, 'exercicio', exercicio.id, { catalogo_id: '0031' }, SEGUNDA);
+    vi.mocked(carregarCatalogo).mockResolvedValue(CATALOGO);
+    await renderizar(<TelaAdicionar treinoId={UPPER_A} />, { banco });
+
+    const rosca = await screen.findByRole('button', { name: /Rosca direta/ });
+    expect(rosca).toHaveTextContent('já está neste treino');
+    await usuario.click(rosca);
+    expect(await screen.findByRole('button', { name: 'Adicionar ao Upper A' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Ajustar' })).not.toBeInTheDocument();
   });
 });

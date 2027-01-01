@@ -141,19 +141,35 @@ describe('Sobre', () => {
     expect(versaoCurta('2.13.7')).toBe('v2.13');
   });
 
+  it('credita as ilustrações à vista, com a fonte, a licença e a modificação', () => {
+    render(<Sobre />);
+    const fonte = screen.getByRole('link', { name: 'Everkinetic' });
+    expect(fonte).toHaveAttribute('href', 'https://github.com/everkinetic/data');
+    expect(fonte).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getByRole('link', { name: 'CC BY-SA 4.0' })).toHaveAttribute(
+      'href',
+      'https://creativecommons.org/licenses/by-sa/4.0/',
+    );
+    expect(fonte.closest('p')).toHaveTextContent(
+      'Ilustrações: Everkinetic, de Greg Priday, CC BY-SA 4.0 (imagens modificadas).',
+    );
+  });
+
   it('os créditos AGPL e MIT vêm do NOTICE.md e abrem pelo botão Créditos', async () => {
     const usuario = userEvent.setup();
     render(<Sobre />);
     const botao = screen.getByRole('button', { name: 'Créditos' });
     expect(botao).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('heading', { level: 3, name: 'Origem: openGym' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 3, name: 'openGym' })).toBeNull();
     await usuario.click(botao);
     expect(botao).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('heading', { level: 3, name: 'Origem: openGym' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'openGym' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Catálogo de exercícios e desenhos' })).toBeInTheDocument();
     expect(screen.getByText(/Duarte Santos/)).toBeInTheDocument();
-    expect(screen.getAllByText(/MIT License/).length).toBeGreaterThanOrEqual(2);
-    const externo = screen.getByRole('link', { name: 'ExerciseDB v1' });
-    expect(externo).toHaveAttribute('href', 'https://exercisedb.dev/');
+    expect(screen.getByText(/MIT License/)).toBeInTheDocument();
+    expect(screen.queryByText(/ExerciseDB|MuscleMap/)).toBeNull();
+    const externo = screen.getByRole('link', { name: 'free-exercise-db' });
+    expect(externo).toHaveAttribute('href', 'https://github.com/yuhonas/free-exercise-db');
     expect(externo).toHaveAttribute('rel', 'noopener noreferrer');
   });
 });

@@ -3,7 +3,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { BASE } from '../config/base.ts';
-import { chunksDoCatalogo, estaNoPrecache, foraDoPrecache, problemasDoControle } from '../src/catalogo/precache.ts';
+import { arquivosDoDesenho, problemasDoSvg } from '../src/catalogo/desenhos.ts';
+import {
+  chunksDoCatalogo,
+  estaNoPrecache,
+  foraDoPrecache,
+  problemasDoControle,
+  problemasDosDesenhos,
+} from '../src/catalogo/precache.ts';
 import { CSP, REFERRER_POLICY } from '../src/seguranca/csp.ts';
 import { problemasDoCssDoCatalogo } from '../src/telas/catalogo/css.ts';
 
@@ -80,6 +87,18 @@ if (sw === undefined) {
     if (!estaNoPrecache(sw, chunk)) falha(`chunk do catálogo fora do pré-cache do sw.js: ${chunk}`);
   }
   for (const arquivo of foraDoPrecache(sw, arquivosDist)) falha(`arquivo de dist/ fora do pré-cache do sw.js: ${arquivo}`);
+  // Desenhos: os que o catálogo promete existem, estão no pré-cache e não trazem código nem link.
+  const catalogo = JSON.parse(readFileSync(new URL('../src/catalogo/catalogo.json', import.meta.url), 'utf8')) as {
+    i: string;
+  }[];
+  const desenhos = [...new Set(catalogo.flatMap(({ i }) => arquivosDoDesenho(i) ?? []))];
+  for (const problema of problemasDosDesenhos(sw, arquivosDist, desenhos)) falha(problema);
+  if (!arquivosDist.includes('desenhos/LICENSE')) falha('licença dos desenhos ausente em dist/desenhos/');
+  for (const arquivo of arquivosDist.filter((a) => a.startsWith('desenhos/') && a !== 'desenhos/LICENSE')) {
+    if (!desenhos.includes(arquivo)) falha(`desenho sem exercício no catálogo: ${arquivo}`);
+    if (arquivo.endsWith('.png')) continue;
+    for (const problema of problemasDoSvg(ler(arquivo) ?? '')) falha(`${arquivo}: ${problema}`);
+  }
   const externa = /\bhttps?:\/\/[^\s"'`)]+/i.exec(semComentarios)?.[0];
   if (externa !== undefined) falha(`URL externa no sw.js: ${externa}`);
 }
@@ -107,4 +126,4 @@ if (erros.length > 0) {
   for (const erro of erros) console.error(`- ${erro}`);
   process.exit(1);
 }
-console.log('check:dist ok: CSP, referrer, nada inline, src/href na BASE, sem .map, sw.js só local, catálogo no pré-cache, CSS do catálogo sem vazar.');
+console.log('check:dist ok: CSP, referrer, nada inline, src/href na BASE, sem .map, sw.js só local, catálogo e desenhos no pré-cache, CSS do catálogo sem vazar.');
